@@ -23,6 +23,12 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# How many times one user may run /rematch per window, across every server. A rematch starts a
+# game at once and seats the whole last group, so without a limit it could be run over and over
+# to keep pulling the same players into games and to pile up plays for awards.
+REMATCH_RATE = 2
+REMATCH_PER_S = 60 * 60
+
 
 async def guild_war_autocomplete(
     interaction: discord.Interaction,
@@ -134,6 +140,7 @@ class LookingForGameCog(commands.Cog):
             )
 
     @app_commands.command(name="rematch", description="Play another game with the last group.")
+    @app_commands.checks.cooldown(REMATCH_RATE, REMATCH_PER_S)
     @traced_interaction()
     async def rematch(self, interaction: discord.Interaction) -> None:
         assert interaction.guild is not None

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - The game page no longer shows who is queued in a pending blind game, only how many.
 - `/rematch` now refuses when anyone from the last game has blocked another player in it.
+- `/rematch` can be used at most twice an hour per user.
 - `/lfg` friends and `/game` players must be members of the server.
 - The owner SQL console now runs as a SELECT-only role set in `SQL_CONSOLE_DATABASE_URL`.
 - The SQL console refuses a role that can do more than SELECT, and only accepts a JSON body.

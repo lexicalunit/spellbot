@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 import discord
 import pytest
 from decoy import matchers
+from discord import app_commands
 from sqlalchemy import func, select, update
 
 from spellbot import operations
@@ -452,6 +453,24 @@ class TestCogLookingForGame:
         assert (
             (await DatabaseSession.execute(select(func.count()).select_from(Game))).scalar() or 0
         ) == 1
+
+    async def test_rematch_cooldown(
+        self,
+        cog: LookingForGameCog,
+        interaction: discord.Interaction,
+        decoy: Decoy,
+    ) -> None:
+        # The cooldown counts uses by when each interaction was created.
+        decoy.when(interaction.created_at).then_return(datetime.now(tz=UTC))
+
+        async def run_checks() -> None:
+            for check in cog.rematch.checks:
+                await discord.utils.maybe_coroutine(check, interaction)
+
+        for _ in range(lfg_cog.REMATCH_RATE):
+            await run_checks()
+        with pytest.raises(app_commands.CommandOnCooldown):
+            await run_checks()
 
     async def test_rematch(
         self,
