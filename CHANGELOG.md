@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - The Castlog and Convoke monitors now ignore a lone failed request and alert on three or more.
 
+### Fixed
+
+- The game page no longer shows who is queued in a pending blind game, only how many.
+- `/rematch` now refuses when anyone from the last game has blocked another player in it.
+- `/lfg` friends and `/game` players must be members of the server.
+- The owner SQL console now runs as a SELECT-only role set in `SQL_CONSOLE_DATABASE_URL`.
+- The SQL console refuses a role that can do more than SELECT, and only accepts a JSON body.
+
+### Removed
+
+- The `/move_user` command.
+
 ## [v24.1.6](https://github.com/lexicalunit/spellbot/releases/tag/v24.1.6) - 2026-11-18
 
 ### Changed

@@ -194,7 +194,12 @@
 </div>
 {% endif %}
 
-{% if game.queued %}
+{% if game.queued_count and not game.queued %}
+<div class="section">
+    <h2>{{ t("web.game.queued") }} ({{ game.queued_count }})</h2>
+    <div class="card"><p>{{ t("web.game.queued_hidden", count=game.queued_count) }}</p></div>
+</div>
+{% elif game.queued %}
 <div class="section">
     <h2>{{ t("web.game.queued") }} ({{ game.queued | length }})</h2>
     <div class="card">

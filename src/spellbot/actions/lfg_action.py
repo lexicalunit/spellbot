@@ -15,7 +15,7 @@ from spellbot.i18n import guild_locale, t, user_locale
 from spellbot.integrations import playgroup_live
 from spellbot.models import MAX_RULES_LENGTH, GameStatus
 from spellbot.operations import (
-    safe_fetch_user,
+    safe_fetch_member,
     safe_followup_channel,
     safe_send_user,
 )
@@ -190,6 +190,13 @@ class LookingForGameAction(BaseAction):
             return
 
         player_xids = [player.xid for player in game_data.players]
+        if await services.users.any_blocked(player_xids):
+            await safe_followup_channel(
+                self.interaction,
+                t("lfg.rematch_blocked", locale=locale),
+            )
+            return
+
         players = " ".join(f"<@{xid}>" for xid in player_xids)
 
         await self.create_game(
@@ -419,17 +426,18 @@ class LookingForGameAction(BaseAction):
         """
         Ensure DB users exist for the given list of external IDs.
 
+        Only members of this guild are found, so nobody outside it can be put in a game here.
         When exclude_self is True, don't create a user for IDs matching the author's.
         """
+        assert self.guild
         found_users: list[int] = []
-        guild_xid = self.interaction.guild_id
         for user_xid in user_xids:
             if exclude_self and user_xid == self.interaction.user.id:
                 continue
-            user = await safe_fetch_user(self.bot, user_xid)
-            if not user:
+            member = await safe_fetch_member(self.guild, user_xid)
+            if not member:
                 continue
-            user_data = await services.users.upsert(user, guild_xid=guild_xid)
+            user_data = await services.users.upsert(member, guild_xid=self.guild.id)
             if user_data.banned:
                 continue
             found_users.append(user_xid)

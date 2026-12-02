@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import func, select
 
 from spellbot.database import DatabaseSession
-from spellbot.models import Block, Game, Play, Queue, User, UserAward
+from spellbot.models import Block, Game, Queue, User
 from spellbot.services import users
 from spellbot.settings import settings
 from tests.factories import UserFactory
@@ -18,7 +18,7 @@ from tests.factories import UserFactory
 if TYPE_CHECKING:
     from decoy import Decoy
 
-    from tests.fixtures import Factories, Stub
+    from tests.fixtures import Factories
 
 pytestmark = pytest.mark.use_db
 
@@ -302,76 +302,14 @@ class TestServiceUsersFilterPendingGames:
 
 
 @pytest.mark.asyncio
-class TestServiceUsersMoveUser:
-    async def test_user_not_found(self) -> None:
-        assert await users.move_user(1, 404, 405) == "user not found"
+class TestServiceUsersAnyBlocked:
+    async def test_block_between_listed_users(self, factories: Factories) -> None:
+        a, b, c = (factories.user.create() for _ in range(3))
+        factories.block.create(user_xid=c.xid, blocked_user_xid=a.xid)
+        assert await users.any_blocked([a.xid, b.xid, c.xid])
 
-    async def test_user_is_queued(self, factories: Factories) -> None:
-        guild = factories.guild.create()
-        channel = factories.channel.create(guild=guild)
-        game = factories.game.create(guild=guild, channel=channel)
-        user = factories.user.create(game=game)
-        assert await users.move_user(guild.xid, user.xid, 999) == "user is queued"
-
-    async def test_moves_user_data(self, factories: Factories) -> None:
-        guild = factories.guild.create()
-        other_guild = factories.guild.create()
-        channel = factories.channel.create(guild=guild)
-        other_channel = factories.channel.create(guild=other_guild)
-        old = factories.user.create(name="old-name", banned=True)
-        friend = factories.user.create()
-        foe = factories.user.create()
-        factories.block.create(user_xid=old.xid, blocked_user_xid=foe.xid)
-        factories.block.create(user_xid=friend.xid, blocked_user_xid=old.xid)
-        game = factories.game.create(guild=guild, channel=channel, started_at=datetime.now(tz=UTC))
-        other_game = factories.game.create(
-            guild=other_guild,
-            channel=other_channel,
-            started_at=datetime.now(tz=UTC),
-        )
-        factories.play.create(user_xid=old.xid, game_id=game.id, og_guild_xid=guild.xid)
-        factories.play.create(user_xid=old.xid, game_id=other_game.id, og_guild_xid=other_guild.xid)
-        award = factories.guild_award.create(guild=guild, count=1)
-        factories.user_award.create(user_xid=old.xid, guild_xid=guild.xid, guild_award_id=award.id)
-        new_xid = old.xid + 1000
-
-        assert await users.move_user(guild.xid, old.xid, new_xid) is None
-
-        DatabaseSession.expire_all()
-        new = await DatabaseSession.get(User, new_xid)
-        assert new is not None
-        assert (new.name, new.banned) == ("old-name", True)
-        blocks = (await DatabaseSession.execute(select(Block))).scalars().all()
-        assert {(b.user_xid, b.blocked_user_xid) for b in blocks} >= {
-            (new_xid, foe.xid),
-            (friend.xid, new_xid),
-        }
-        plays = (
-            (await DatabaseSession.execute(select(Play).where(Play.user_xid == new_xid)))
-            .scalars()
-            .all()
-        )
-        # Only the plays in the given guild move, keeping where each game was joined from.
-        assert [(p.game_id, p.og_guild_xid) for p in plays] == [(game.id, guild.xid)]
-        new_award = await DatabaseSession.get(UserAward, (new_xid, guild.xid))
-        assert new_award is not None
-        assert new_award.guild_award_id == award.id
-
-    async def test_existing_target_user_is_updated(self, factories: Factories) -> None:
-        guild = factories.guild.create()
-        old = factories.user.create(name="old-name")
-        target = factories.user.create(name="target-name")
-        assert await users.move_user(guild.xid, old.xid, target.xid) is None
-        DatabaseSession.expire_all()
-        moved = await DatabaseSession.get(User, target.xid)
-        assert moved is not None
-        assert moved.name == "old-name"
-
-    async def test_database_error(self, factories: Factories, decoy: Decoy, stub: Stub) -> None:
-        guild = factories.guild.create()
-        old = factories.user.create()
-        commit_fake = stub(DatabaseSession, "commit")
-        decoy.when(await commit_fake(), ignore_extra_args=True).then_raise(RuntimeError("boom"))
-        rollback = stub(DatabaseSession, "rollback")
-        assert await users.move_user(guild.xid, old.xid, old.xid + 1) == "database error"
-        decoy.verify(await rollback(), times=1, ignore_extra_args=True)
+    async def test_block_with_someone_outside_the_list(self, factories: Factories) -> None:
+        a, b, outsider = (factories.user.create() for _ in range(3))
+        factories.block.create(user_xid=a.xid, blocked_user_xid=outsider.xid)
+        factories.block.create(user_xid=outsider.xid, blocked_user_xid=b.xid)
+        assert not await users.any_blocked([a.xid, b.xid])

@@ -30,6 +30,8 @@ from tests.factories import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+    from tests.fixtures import Factories
+
 pytestmark = pytest.mark.use_db
 
 
@@ -493,6 +495,51 @@ class TestServiceGamesBlocked:
         game_data = await games.get(game.id)
         assert game_data is not None
         assert not await games.blocked(game_data, user3.xid)
+
+
+@pytest.mark.asyncio
+class TestServiceGamesDetailView:
+    async def test_pending_blind_game_hides_queued_players(self, factories: Factories) -> None:
+        guild = factories.guild.create()
+        channel = factories.channel.create(guild=guild)
+        game = factories.game.create(guild=guild, channel=channel, blind=True)
+        factories.user.create(game=game)
+
+        detail = await games.game_detail_view(game.id)
+
+        assert detail is not None
+        assert detail["queued"] == []
+        assert detail["queued_count"] == 1
+
+    async def test_started_blind_game_shows_players(self, factories: Factories) -> None:
+        guild = factories.guild.create()
+        channel = factories.channel.create(guild=guild)
+        game = factories.game.create(
+            guild=guild,
+            channel=channel,
+            blind=True,
+            status=GameStatus.STARTED.value,
+            started_at=datetime.now(tz=UTC),
+        )
+        user = factories.user.create(name="player")
+        factories.play.create(game_id=game.id, user_xid=user.xid, og_guild_xid=guild.xid)
+
+        detail = await games.game_detail_view(game.id)
+
+        assert detail is not None
+        assert [(p["user_xid"], p["user_name"]) for p in detail["plays"]] == [(user.xid, "player")]
+
+    async def test_pending_open_game_shows_queued_players(self, factories: Factories) -> None:
+        guild = factories.guild.create()
+        channel = factories.channel.create(guild=guild)
+        game = factories.game.create(guild=guild, channel=channel)
+        user = factories.user.create(game=game)
+
+        detail = await games.game_detail_view(game.id)
+
+        assert detail is not None
+        assert [q["user_xid"] for q in detail["queued"]] == [user.xid]
+        assert detail["queued_count"] == 1
 
 
 @pytest.mark.asyncio

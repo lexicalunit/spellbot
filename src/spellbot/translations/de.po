@@ -225,6 +225,10 @@ msgctxt "lfg.no_previous_game"
 msgid "You have not played a game in this guild yet."
 msgstr "Sie haben in dieser Gilde noch kein Spiel gespielt."
 
+msgctxt "lfg.rematch_blocked"
+msgid "A rematch isn't possible because someone from your last game has blocked another player in it."
+msgstr "Eine Revanche ist nicht möglich, weil jemand aus deinem letzten Spiel einen anderen Spieler darin blockiert hat."
+
 msgctxt "lfg.run_in_game_channel"
 msgid "Please run this command in the same channel as your game."
 msgstr "Führen Sie diesen Befehl bitte im selben Kanal aus wie Ihr Spiel."
@@ -365,16 +369,6 @@ msgstr ""
 "SpellBot hilft deiner Community zusammen Magic: The Gathering Spiele zu finden und zu spielen. Um deinen Server, Kanäle und Spieler-Auszeichnungen zu konfigurieren, besuche das SpellBot-Dashboard.\n"
 "\n"
 "[SpellBot konfigurieren → ](%(link)s)"
-
-#, python-format
-msgctxt "admin.user_move_error"
-msgid "Error: %(error)s"
-msgstr "Fehler: %(error)s"
-
-#, python-format
-msgctxt "admin.user_moved"
-msgid "User %(from_user)s has been moved to %(to_user)s"
-msgstr "Benutzer %(from_user)s wurde nach %(to_user)s verschoben"
 
 #, python-format
 msgctxt "admin.expire_dequeued"
@@ -1398,6 +1392,13 @@ msgstr "Spieler"
 msgctxt "web.game.queued"
 msgid "Queued"
 msgstr "In Warteschlange"
+
+#, python-format
+msgctxt "web.game.queued_hidden"
+msgid "%(count)s player name is hidden because this is a blind game."
+msgid_plural "%(count)s player names are hidden because this is a blind game."
+msgstr[0] "%(count)s Spielername ist ausgeblendet, weil dies ein blindes Spiel ist."
+msgstr[1] "%(count)s Spielernamen sind ausgeblendet, weil dies ein blindes Spiel ist."
 
 msgctxt "web.game.entered_guild"
 msgid "Entered Guild"

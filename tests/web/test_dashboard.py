@@ -9,8 +9,10 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import create_engine, make_url, text
 
 from spellbot.services import users
+from spellbot.settings import Settings, settings
 from spellbot.web.api import admin_auth
 from tests.mocks.decoys import ANY
 from tests.mocks.http import discord_oauth, serve_httpx
@@ -188,7 +190,51 @@ async def non_owner_admin_client(
     return client
 
 
+SQL_CONSOLE_ROLE = "spellbot_sql_console_test"
+SQL_CONSOLE_PASSWORD = "sql-console-test"
+
+
+def worker_database_url(worker_id: str) -> str:
+    return Settings().RESOLVED_DATABASE_URL + f"-{worker_id}"
+
+
+@pytest.fixture
+def sql_console_role(
+    worker_id: str,
+    session_context: object,
+    monkeypatch: pytest.MonkeyPatch,
+) -> str:
+    """Point the SQL console at a SELECT-only role, set up as DATABASE.md describes."""
+    admin_url = make_url(worker_database_url(worker_id))
+    admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    with admin_engine.connect() as conn:
+        # Roles are shared by every test worker's database, so another worker may make it first.
+        conn.execute(
+            text(
+                f"""
+                DO $$ BEGIN
+                    CREATE ROLE {SQL_CONSOLE_ROLE} LOGIN PASSWORD '{SQL_CONSOLE_PASSWORD}';
+                EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+                END $$
+                """,
+            ),
+        )
+        conn.execute(text(f"GRANT USAGE ON SCHEMA public, audit TO {SQL_CONSOLE_ROLE}"))
+        conn.execute(
+            text(f"GRANT SELECT ON ALL TABLES IN SCHEMA public, audit TO {SQL_CONSOLE_ROLE}"),
+        )
+        conn.execute(
+            text(f"GRANT SELECT ON ALL SEQUENCES IN SCHEMA public, audit TO {SQL_CONSOLE_ROLE}"),
+        )
+    admin_engine.dispose()
+    console_url = admin_url.set(username=SQL_CONSOLE_ROLE, password=SQL_CONSOLE_PASSWORD)
+    rendered = console_url.render_as_string(hide_password=False)
+    monkeypatch.setattr(settings, "SQL_CONSOLE_DATABASE_URL", rendered)
+    return rendered
+
+
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("sql_console_role")
 class TestDashboardSqlConsole:
     async def test_owner_sees_console_in_shell(self, admin_client: WebClient) -> None:
         resp = await admin_client.get("/admin/dashboard")
@@ -257,6 +303,65 @@ class TestDashboardSqlConsole:
         data = await resp.json()
         assert "error" in data
         assert "read-only" in data["error"].lower()
+
+    async def test_reads_app_tables(self, admin_client: WebClient) -> None:
+        resp = await admin_client.post(
+            "/admin/dashboard/sql",
+            json={"query": "SELECT count(*) FROM users"},
+        )
+        assert resp.status == 200
+        assert (await resp.json())["rows"] == [[0]]
+
+    async def test_commit_does_not_escape_to_a_write(self, admin_client: WebClient) -> None:
+        resp = await admin_client.post(
+            "/admin/dashboard/sql",
+            json={"query": "COMMIT; INSERT INTO users (xid, name) VALUES (1, 'x')"},
+        )
+        assert resp.status == 400
+        assert "permission denied" in (await resp.json())["error"]
+
+    async def test_cannot_run_server_programs(self, admin_client: WebClient) -> None:
+        resp = await admin_client.post(
+            "/admin/dashboard/sql",
+            json={"query": "COPY (SELECT 1) TO PROGRAM 'true'"},
+        )
+        assert resp.status == 400
+        assert "pg_execute_server_program" in (await resp.json())["error"]
+
+    async def test_refuses_a_role_that_can_write(
+        self,
+        admin_client: WebClient,
+        worker_id: str,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(settings, "SQL_CONSOLE_DATABASE_URL", worker_database_url(worker_id))
+        resp = await admin_client.post(
+            "/admin/dashboard/sql",
+            json={"query": "SELECT 1"},
+        )
+        assert resp.status == 400
+        assert "can do more than SELECT" in (await resp.json())["error"]
+
+    async def test_off_without_a_console_role(
+        self,
+        admin_client: WebClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(settings, "SQL_CONSOLE_DATABASE_URL", None)
+        resp = await admin_client.post(
+            "/admin/dashboard/sql",
+            json={"query": "SELECT 1"},
+        )
+        assert resp.status == 400
+        assert "SQL console is off" in (await resp.json())["error"]
+
+    async def test_requires_json_content_type(self, admin_client: WebClient) -> None:
+        resp = await admin_client.post(
+            "/admin/dashboard/sql",
+            data="query=SELECT+1",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        assert resp.status == 415
 
     async def test_syntax_error_returns_message(self, admin_client: WebClient) -> None:
         resp = await admin_client.post(

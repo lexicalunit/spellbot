@@ -225,6 +225,10 @@ msgctxt "lfg.no_previous_game"
 msgid "You have not played a game in this guild yet."
 msgstr "Du har inte spelat något spel i denna guild ännu."
 
+msgctxt "lfg.rematch_blocked"
+msgid "A rematch isn't possible because someone from your last game has blocked another player in it."
+msgstr "Ett omspel är inte möjligt eftersom någon från ditt senaste spel har blockerat en annan spelare i det."
+
 msgctxt "lfg.run_in_game_channel"
 msgid "Please run this command in the same channel as your game."
 msgstr "Kör detta kommando i samma kanal som ditt spel."
@@ -365,16 +369,6 @@ msgstr ""
 "SpellBot hjälper din gemenskap att hitta och spela Magic: The Gathering spel tillsammans. För att konfigurera din server, kanal och spelare utmärkelser, besök Stavbots instrumentbräda.\n"
 "\n"
 "[Konfigurera Stavbot ≥ ](%(link)s)"
-
-#, python-format
-msgctxt "admin.user_move_error"
-msgid "Error: %(error)s"
-msgstr "Fel: %(error)s"
-
-#, python-format
-msgctxt "admin.user_moved"
-msgid "User %(from_user)s has been moved to %(to_user)s"
-msgstr "Användaren %(from_user)s har flyttats till %(to_user)s"
 
 #, python-format
 msgctxt "admin.expire_dequeued"
@@ -1398,6 +1392,13 @@ msgstr "Spelare"
 msgctxt "web.game.queued"
 msgid "Queued"
 msgstr "I kö"
+
+#, python-format
+msgctxt "web.game.queued_hidden"
+msgid "%(count)s player name is hidden because this is a blind game."
+msgid_plural "%(count)s player names are hidden because this is a blind game."
+msgstr[0] "%(count)s spelarnamn är dolt eftersom det här är ett blint spel."
+msgstr[1] "%(count)s spelarnamn är dolda eftersom det här är ett blint spel."
 
 msgctxt "web.game.entered_guild"
 msgid "Entered Guild"

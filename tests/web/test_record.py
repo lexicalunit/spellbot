@@ -1494,6 +1494,32 @@ class TestWebGameDetail:
         assert "Queued" in text
         assert "user-1" in text
 
+    async def test_game_detail_pending_blind_hides_queued_players(
+        self,
+        client: ClientSession,
+        factories: Factories,
+    ) -> None:
+        user = factories.user.create(xid=101, name="user-1")
+        guild = factories.guild.create(xid=201, name="guild")
+        channel = factories.channel.create(xid=301, name="channel", guild=guild)
+        game = factories.game.create(
+            id=42,
+            seats=4,
+            status=GameStatus.PENDING.value,
+            guild=guild,
+            channel=channel,
+            blind=True,
+        )
+        factories.queue.create(user_xid=user.xid, game_id=game.id, og_guild_xid=guild.xid)
+
+        resp = await client.get(f"/game/{game.id}")
+        assert resp.status == 200
+        text = await resp.text()
+        assert "Queued (1)" in text
+        assert "1 player name is hidden because this is a blind game." in text
+        assert "user-1" not in text
+        assert str(user.xid) not in text
+
     async def test_game_detail_with_cookies(
         self,
         client: ClientSession,

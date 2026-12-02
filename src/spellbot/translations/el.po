@@ -225,6 +225,10 @@ msgctxt "lfg.no_previous_game"
 msgid "You have not played a game in this guild yet."
 msgstr "Δεν έχετε παίξει ακόμα παιχνίδι σε αυτή την ομάδα."
 
+msgctxt "lfg.rematch_blocked"
+msgid "A rematch isn't possible because someone from your last game has blocked another player in it."
+msgstr "Δεν είναι δυνατή η ρεβάνς επειδή κάποιος από το τελευταίο σας παιχνίδι έχει αποκλείσει έναν άλλο παίκτη του."
+
 msgctxt "lfg.run_in_game_channel"
 msgid "Please run this command in the same channel as your game."
 msgstr "Εκτελέστε αυτή την εντολή στο ίδιο κανάλι με το παιχνίδι σας."
@@ -365,16 +369,6 @@ msgstr ""
 "Το SpellBot βοηθά την κοινότητά σας να βρει και να παίξει παιχνίδια Magic: The Gathering μαζί. Για να διαμορφώσετε τον διακομιστή, τα κανάλια και τα βραβεία παικτών σας, επισκεφθείτε τον πίνακα ελέγχου του SpellBot.\n"
 "\n"
 "[Διαμόρφωση SpellBot →](%(link)s)"
-
-#, python-format
-msgctxt "admin.user_move_error"
-msgid "Error: %(error)s"
-msgstr "Σφάλμα: %(error)s"
-
-#, python-format
-msgctxt "admin.user_moved"
-msgid "User %(from_user)s has been moved to %(to_user)s"
-msgstr "Ο χρήστης %(from_user)s μεταφέρθηκε στο %(to_user)s"
 
 #, python-format
 msgctxt "admin.expire_dequeued"
@@ -1398,6 +1392,13 @@ msgstr "Παίκτες"
 msgctxt "web.game.queued"
 msgid "Queued"
 msgstr "Σε ουρά"
+
+#, python-format
+msgctxt "web.game.queued_hidden"
+msgid "%(count)s player name is hidden because this is a blind game."
+msgid_plural "%(count)s player names are hidden because this is a blind game."
+msgstr[0] "%(count)s όνομα παίκτη είναι κρυμμένο επειδή αυτό είναι τυφλό παιχνίδι."
+msgstr[1] "%(count)s ονόματα παικτών είναι κρυμμένα επειδή αυτό είναι τυφλό παιχνίδι."
 
 msgctxt "web.game.entered_guild"
 msgid "Entered Guild"

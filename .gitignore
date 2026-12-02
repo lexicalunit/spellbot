@@ -28,6 +28,7 @@ docs/ehthumbs.db
 docs/Gemfile.lock
 docs/Thumbs.db
 docs/vendor/bundle
+global-bundle.pem
 
 ########################################################################
 # https://github.com/github/gitignore/blob/master/Global/Windows.gitignore

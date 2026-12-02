@@ -223,6 +223,10 @@ msgctxt "lfg.no_previous_game"
 msgid "You have not played a game in this guild yet."
 msgstr "このサーバーではまだゲームをプレイしていません。"
 
+msgctxt "lfg.rematch_blocked"
+msgid "A rematch isn't possible because someone from your last game has blocked another player in it."
+msgstr "前回のゲームの参加者が他の参加者をブロックしているため、再戦できません。"
+
 msgctxt "lfg.run_in_game_channel"
 msgid "Please run this command in the same channel as your game."
 msgstr "このコマンドは、参加中のゲームと同じチャンネルで実行してください。"
@@ -363,16 +367,6 @@ msgstr ""
 "スペルボットは、あなたのコミュニティがマジック:ザ・ギャザリングのゲームを一緒に見つけてプレイするのを支援します。 サーバー、チャンネル、プレイヤーの賞を設定するには、SpellBotダッシュボードを参照してください。\n"
 "\n"
 "[SpellBot の設定 →](%(link)s)"
-
-#, python-format
-msgctxt "admin.user_move_error"
-msgid "Error: %(error)s"
-msgstr "エラー：%(error)s"
-
-#, python-format
-msgctxt "admin.user_moved"
-msgid "User %(from_user)s has been moved to %(to_user)s"
-msgstr "ユーザー %(from_user)s を %(to_user)s に移動しました。"
 
 #, python-format
 msgctxt "admin.expire_dequeued"
@@ -1390,6 +1384,12 @@ msgstr "プレイヤー"
 msgctxt "web.game.queued"
 msgid "Queued"
 msgstr "キュー内"
+
+#, python-format
+msgctxt "web.game.queued_hidden"
+msgid "%(count)s player name is hidden because this is a blind game."
+msgid_plural "%(count)s player names are hidden because this is a blind game."
+msgstr[0] "ブラインドゲームのため、%(count)s人のプレイヤー名が非表示です。"
 
 msgctxt "web.game.entered_guild"
 msgid "Entered Guild"

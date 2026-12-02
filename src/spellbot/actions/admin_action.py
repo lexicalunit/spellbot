@@ -108,26 +108,6 @@ class AdminAction(BaseAction):
             embed.description = t("admin.mythic_track_off", locale=locale)
         await safe_send_channel(self.interaction, embed=embed)
 
-    async def move_user(
-        self,
-        guild_xid: int,
-        from_user_xid: int,
-        to_user_xid: int,
-    ) -> None:
-        locale = user_locale(self.interaction)
-        if error := await services.users.move_user(guild_xid, from_user_xid, to_user_xid):
-            await safe_send_channel(
-                self.interaction,
-                t("admin.user_move_error", locale=locale, error=error),
-                ephemeral=True,
-            )
-            return
-        await safe_send_channel(
-            self.interaction,
-            t("admin.user_moved", locale=locale, from_user=from_user_xid, to_user=to_user_xid),
-            ephemeral=True,
-        )
-
     async def expire_games(self, guild_xid: int) -> None:
         user_loc = user_locale(self.interaction)
         results: list[str] = []

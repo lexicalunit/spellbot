@@ -31,6 +31,7 @@ DOCKER.md
 Dockerfile.*
 docs/
 env/
+global-bundle.pem
 grafana/
 logs/
 node_modules/
@@ -42,8 +43,8 @@ spellbot.png
 sql/
 states/
 terraform.tfvars
-tests/
 tests-js/
+tests/
 tmp/
 vitest.config.js
 yarn-debug.log*

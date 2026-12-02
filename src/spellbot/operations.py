@@ -277,6 +277,23 @@ async def safe_fetch_user(
 
 
 @tracer.wrap()
+async def safe_fetch_member(guild: discord.Guild, user_xid: int) -> discord.Member | None:
+    """Return the guild's member with the given id, or `None` if they aren't in the guild."""
+    tag_span(guild_xid=guild.id, user_xid=user_xid)
+
+    # Without the privileged Server Members intent the member cache is mostly empty,
+    # so fall back to fetching the member from the API.
+    if member := guild.get_member(user_xid):
+        return member
+
+    return await safe_call(
+        lambda: guild.fetch_member(user_xid),
+        "could not fetch member %(user_xid)s",
+        user_xid=user_xid,
+    )
+
+
+@tracer.wrap()
 async def safe_fetch_guild(
     client: discord.Client,
     guild_xid: int,
@@ -767,14 +784,7 @@ async def safe_add_role(
         if hasattr(user_or_member, "roles"):
             member = cast("discord.Member | None", user_or_member)
         else:
-            user_xid = user_or_member.id
-            # Without the privileged Server Members intent the member cache is mostly empty,
-            # so fall back to fetching the member from the API.
-            member = guild.get_member(user_xid) or await safe_call(
-                lambda: guild.fetch_member(user_xid),
-                "could not fetch member %(user_xid)s",
-                user_xid=user_xid,
-            )
+            member = await safe_fetch_member(guild, user_or_member.id)
         if not member or not hasattr(member, "roles"):
             logger.warning(
                 "warning: in guild %s (%s), could not manage role %s: could not find member: %s",

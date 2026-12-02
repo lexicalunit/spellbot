@@ -39,18 +39,14 @@ async def dashboard_endpoint(request: web.Request) -> web.Response:
 async def dashboard_sql_endpoint(request: web.Request) -> web.Response:
     """Run an owner-only, read-only ad-hoc SQL query and return the rows as JSON."""
     tag_web_request(request)
-    session = await get_session(request)
-    if not is_owner_session(session):
-        return web.json_response({"error": "Forbidden"}, status=403)
-    try:
-        payload = await request.json()
-    except ValueError:  # includes json.JSONDecodeError
-        return web.json_response({"error": "Invalid JSON body."}, status=400)
-    query = payload.get("query") if isinstance(payload, dict) else None
+    payload = await owner_json_body(request)
+    if isinstance(payload, web.Response):
+        return payload
+    query = payload.get("query")
     if not isinstance(query, str):
         return web.json_response({"error": "Missing 'query' string."}, status=400)
-    # `dashboard_run_sql` opens its own dedicated read-only connection, so no
-    # surrounding `db_session_manager()` is needed here.
+    # `dashboard_run_sql` opens its own connection as the console's SELECT-only role, so
+    # no surrounding `db_session_manager()` is needed here.
     data = await services.dashboard.dashboard_run_sql(query)
     return web.json_response(data, status=400 if "error" in data else 200)
 

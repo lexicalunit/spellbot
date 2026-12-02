@@ -17,6 +17,17 @@ if TYPE_CHECKING:
     from discord.abc import Snowflake
 
 
+def psycopg_url(url: str) -> str:
+    """Return the database URL with the psycopg 3 driver SQLAlchemy needs."""
+    # SQLAlchemy 1.4.x removed support for the postgres:// URI scheme
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql://", 1)
+    # Ensure that we're asking for the psycopg3+ driver (and not psycopg2)
+    if url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return url
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -75,6 +86,8 @@ class Settings(BaseSettings):
     DATABASE_POOL_MAX_OVERFLOW: int = 10
     DATABASE_POOL_RECYCLE_S: int = 1800
     DATABASE_ECHO: bool = False
+    # A SELECT-only role for the owner's SQL console (see DATABASE.md). Unset turns it off.
+    SQL_CONSOLE_DATABASE_URL: str | None = None
 
     # Cache
     REDIS_URL: str | None = None
@@ -164,14 +177,7 @@ class Settings(BaseSettings):
         if running_in_pytest() and not url.endswith("-test"):
             url += "-test"
 
-        # SQLAlchemy 1.4.x removed support for the postgres:// URI scheme
-        if url.startswith("postgres://"):
-            url = url.replace("postgres://", "postgresql://", 1)
-        # Ensure that we're asking for the psycopg3+ driver (and not psycopg2)
-        if url.startswith("postgresql://"):
-            url = url.replace("postgresql://", "postgresql+psycopg://", 1)
-
-        object.__setattr__(self, "_database_url_resolved", url)
+        object.__setattr__(self, "_database_url_resolved", psycopg_url(url))
 
         # Derive EDHLAB_CREATE if not explicitly set
         if not self.EDHLAB_CREATE:

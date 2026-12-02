@@ -22,7 +22,6 @@ from spellbot.models import (
     Post,
     Queue,
     User,
-    UserAward,
     column_length,
 )
 from spellbot.settings import settings
@@ -338,165 +337,6 @@ async def blocklist(user_xid: int) -> list[UserData]:
 
 
 @tracer.wrap()
-async def move_user(
-    guild_xid: int,
-    from_user_xid: int,
-    to_user_xid: int,
-) -> str | None:
-    """Move the data for a given user id to another user id."""
-    from_user = (
-        await DatabaseSession.execute(select(User).where(User.xid == from_user_xid))
-    ).scalar_one_or_none()
-    if not from_user:
-        return "user not found"
-
-    if (
-        (
-            await DatabaseSession.execute(
-                select(func.count()).select_from(Queue).where(Queue.user_xid == from_user_xid),
-            )
-        ).scalar()
-        or 0
-    ) > 0:
-        return "user is queued"
-
-    try:
-        # upsert new user
-        user_values = {
-            "xid": to_user_xid,
-            "name": from_user.name,
-            "banned": from_user.banned,
-        }
-        logger.info("upsert user: %s", user_values)
-        user_upsert = insert(User).values(**user_values)
-        user_upsert = user_upsert.on_conflict_do_update(
-            index_elements=[User.xid],
-            index_where=User.xid == user_values["xid"],
-            set_={
-                "name": user_upsert.excluded.name,
-                "updated_at": user_upsert.excluded.updated_at,
-                "banned": user_upsert.excluded.banned,
-            },
-        )
-        await DatabaseSession.execute(user_upsert, user_values)
-
-        # upsert user blocks
-        for user_block in (
-            (
-                await DatabaseSession.execute(
-                    select(Block).where(Block.user_xid == from_user_xid),
-                )
-            )
-            .scalars()
-            .all()
-        ):
-            user_block_values = {
-                "user_xid": to_user_xid,
-                "blocked_user_xid": user_block.blocked_user_xid,
-            }
-            logger.info("upsert block: %s", user_block_values)
-            user_block_upsert = insert(Block).values(**user_block_values)
-            user_block_upsert = user_block_upsert.on_conflict_do_nothing()
-            await DatabaseSession.execute(user_block_upsert, user_block_values)
-
-        # upsert user blocked by
-        for user_blocked in (
-            (
-                await DatabaseSession.execute(
-                    select(Block).where(Block.blocked_user_xid == from_user_xid),
-                )
-            )
-            .scalars()
-            .all()
-        ):
-            user_blocked_values = {
-                "user_xid": user_blocked.user_xid,
-                "blocked_user_xid": to_user_xid,
-            }
-            logger.info("upsert blocked: %s", user_blocked_values)
-            user_blocked_upsert = insert(Block).values(**user_blocked_values)
-            user_blocked_upsert = user_blocked_upsert.on_conflict_do_nothing()
-            await DatabaseSession.execute(user_blocked_upsert, user_blocked_values)
-
-        # upsert plays
-        for play in (
-            (
-                await DatabaseSession.execute(
-                    select(Play)
-                    .join(Game)
-                    .where(
-                        Play.user_xid == from_user_xid,
-                        Game.guild_xid == guild_xid,
-                    ),
-                )
-            )
-            .scalars()
-            .all()
-        ):
-            play_values = {
-                "user_xid": to_user_xid,
-                "game_id": play.game_id,
-                "og_guild_xid": play.og_guild_xid,
-                "pin": play.pin,
-                "verified_at": play.verified_at,
-            }
-            logger.info("upsert play: %s", play_values)
-            play_upsert = insert(Play).values(**play_values)
-            play_upsert = play_upsert.on_conflict_do_update(
-                index_elements=[Play.user_xid, Play.game_id],
-                index_where=and_(
-                    Play.user_xid == play_values["user_xid"],
-                    Play.game_id == play_values["game_id"],
-                ),
-                set_={
-                    "user_xid": to_user_xid,
-                },
-            )
-            await DatabaseSession.execute(play_upsert, play_values)
-
-        # upsert user awards
-        for award in (
-            (
-                await DatabaseSession.execute(
-                    select(UserAward).where(
-                        UserAward.user_xid == from_user_xid,
-                        UserAward.guild_xid == guild_xid,
-                    ),
-                )
-            )
-            .scalars()
-            .all()
-        ):
-            award_values = {
-                "user_xid": to_user_xid,
-                "guild_xid": award.guild_xid,
-                "guild_award_id": award.guild_award_id,
-            }
-            logger.info("upsert award: %s", award_values)
-            award_upsert = insert(UserAward).values(**award_values)
-            award_upsert = award_upsert.on_conflict_do_update(
-                index_elements=[UserAward.user_xid, UserAward.guild_xid],
-                index_where=and_(
-                    UserAward.user_xid == award_values["user_xid"],
-                    UserAward.guild_xid == award_values["guild_xid"],
-                ),
-                set_={
-                    "user_xid": to_user_xid,
-                    "guild_award_id": award_upsert.excluded.guild_award_id,
-                },
-            )
-            await DatabaseSession.execute(award_upsert, award_values)
-
-        await DatabaseSession.commit()
-    except Exception:
-        logger.exception("error moving user")
-        await DatabaseSession.rollback()
-        return "database error"
-
-    return None
-
-
-@tracer.wrap()
 async def get_players_by_xid(xids: list[int]) -> list[UserData]:
     """Fetch user data for the given list of user ids."""
     return [
@@ -605,6 +445,22 @@ async def filter_blocked_list(author_xid: int, other_xids: list[int]) -> list[in
     return list(
         set(other_xids) - set(users_author_has_blocked) - set(users_who_blocked_author_or_other),
     )
+
+
+@tracer.wrap()
+async def any_blocked(user_xids: list[int]) -> bool:
+    """Return True iff any of the given users has blocked another of them."""
+    count = (
+        await DatabaseSession.execute(
+            select(func.count())
+            .select_from(Block)
+            .where(
+                any_of(Block.user_xid, user_xids),
+                any_of(Block.blocked_user_xid, user_xids),
+            ),
+        )
+    ).scalar()
+    return bool(count)
 
 
 @tracer.wrap()

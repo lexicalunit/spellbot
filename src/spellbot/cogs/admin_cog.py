@@ -52,28 +52,6 @@ class AdminCog(commands.Cog):
         async with AdminAction.create(self.bot, interaction) as action:
             await action.game_info(game_id)
 
-    @app_commands.check(is_admin)
-    @app_commands.command(name="move_user", description="Move one user's data to another user.")
-    @app_commands.describe(from_user_id="User ID of the old user")
-    @app_commands.describe(to_user_id="User ID of the new user")
-    @traced_interaction()
-    async def move_user(
-        self,
-        interaction: discord.Interaction,
-        from_user_id: str,
-        to_user_id: str,
-    ) -> None:
-        assert interaction.guild_id is not None
-        # note: no user input validation is being done here
-        from_user_xid = int(from_user_id)
-        to_user_xid = int(to_user_id)
-        async with AdminAction.create(self.bot, interaction) as action:
-            await action.move_user(
-                guild_xid=interaction.guild_id,
-                from_user_xid=from_user_xid,
-                to_user_xid=to_user_xid,
-            )
-
     @app_commands.check(is_mod)
     @app_commands.command(
         name="expire_games",

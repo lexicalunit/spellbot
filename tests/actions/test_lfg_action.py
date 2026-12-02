@@ -265,6 +265,36 @@ class TestLookingForGameAction:
             times=1,
         )
 
+    async def test_execute_rematch_blocked(
+        self,
+        action: LookingForGameAction,
+        decoy: Decoy,
+        stub: Stub,
+    ) -> None:
+        """Test execute_rematch refuses when players from the last game have blocked each other."""
+        pending_games_fake = stub(services.users, "pending_games")
+        decoy.when(await pending_games_fake(ANY), ignore_extra_args=True).then_return(0)
+        get_last_game_fake = stub(services.games, "get_last_game")
+        decoy.when(await get_last_game_fake(ANY, ANY), ignore_extra_args=True).then_return(
+            create_mock_game(game_id=1)
+        )
+        any_blocked_fake = stub(services.users, "any_blocked")
+        decoy.when(await any_blocked_fake(ANY)).then_return(True)
+        create_game_fake = stub(action, "create_game")
+        fake = stub(lfg_action, "safe_followup_channel")
+
+        await action.execute_rematch()
+
+        decoy.verify(
+            await fake(
+                action.interaction,
+                "A rematch isn't possible because someone from your last game "
+                "has blocked another player in it.",
+            ),
+            times=1,
+        )
+        decoy.verify(await create_game_fake(ANY), times=0, ignore_extra_args=True)
+
     async def test_execute_already_waiting_origin(
         self,
         action: LookingForGameAction,
@@ -472,8 +502,8 @@ class TestLookingForGameAction:
         stub: Stub,
     ) -> None:
         """Test ensure_users_exist when user cannot be fetched."""
-        safe_fetch_user_fake = stub(lfg_action, "safe_fetch_user")
-        decoy.when(await safe_fetch_user_fake(ANY, ANY), ignore_extra_args=True).then_return(None)
+        safe_fetch_member_fake = stub(lfg_action, "safe_fetch_member")
+        decoy.when(await safe_fetch_member_fake(ANY, ANY), ignore_extra_args=True).then_return(None)
 
         result = await action.ensure_users_exist([99999])
 
@@ -487,7 +517,7 @@ class TestLookingForGameAction:
     ) -> None:
         """Test ensure_users_exist excludes self when exclude_self=True."""
         self_id = action.interaction.user.id
-        fetch_stub = stub(lfg_action, "safe_fetch_user")
+        fetch_stub = stub(lfg_action, "safe_fetch_member")
 
         result = await action.ensure_users_exist([self_id], exclude_self=True)
 

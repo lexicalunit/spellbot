@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, cast, overload
 
+import discord
 import pytest
 
 from spellbot import operations
@@ -26,7 +27,6 @@ from tests.mocks.ids import CLIENT_USER_ID, OWNER_USER_ID
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
-    import discord
     from decoy import Decoy
 
 
@@ -107,7 +107,8 @@ def mock_operations(
     Fake out all operations.py functions used by a given action module.
 
     Each fake is a decoy of the real operation, so it keeps its signature and sync/async-ness,
-    and returns `None` unless stubbed. `safe_fetch_user()` instead finds the `users` given.
+    and returns `None` unless stubbed. `safe_fetch_user()` and `safe_fetch_member()` instead find
+    the `users` given.
 
     The fakes replace the real functions in `spellbot.operations` itself and in every
     `spellbot.actions` module that imports them, since an action's work is shared with
@@ -128,12 +129,19 @@ def mock_operations(
     async def find_user(client: discord.Client, xid: int) -> discord.User | discord.Member | None:
         return next((user for user in known_users if user.id == xid), None)
 
+    async def find_member(guild: discord.Guild, xid: int) -> discord.Member | None:
+        return next(
+            (user for user in known_users if user.id == xid and isinstance(user, discord.Member)),
+            None,
+        )
+
     monkeypatch = pytest.MonkeyPatch()
     for name, real in list(operations.__dict__.items()):
         users_of = [m for m in modules if name.startswith("safe_") and name in m.__dict__]
         if len(users_of) < 2:
             continue
-        fake = find_user if name == "safe_fetch_user" else decoy.mock(func=real)
+        fakes = {"safe_fetch_user": find_user, "safe_fetch_member": find_member}
+        fake = fakes.get(name) or decoy.mock(func=real)
         for m in users_of:
             monkeypatch.setattr(m, name, fake)
 

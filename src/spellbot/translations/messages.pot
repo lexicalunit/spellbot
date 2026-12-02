@@ -223,6 +223,10 @@ msgctxt "lfg.no_previous_game"
 msgid "You have not played a game in this guild yet."
 msgstr ""
 
+msgctxt "lfg.rematch_blocked"
+msgid "A rematch isn't possible because someone from your last game has blocked another player in it."
+msgstr ""
+
 msgctxt "lfg.run_in_game_channel"
 msgid "Please run this command in the same channel as your game."
 msgstr ""
@@ -359,16 +363,6 @@ msgid ""
 "SpellBot helps your community find and play Magic: The Gathering games together. To configure your server, channels, and player awards, visit the SpellBot dashboard.\n"
 "\n"
 "[Configure SpellBot →](%(link)s)"
-msgstr ""
-
-#, python-format
-msgctxt "admin.user_move_error"
-msgid "Error: %(error)s"
-msgstr ""
-
-#, python-format
-msgctxt "admin.user_moved"
-msgid "User %(from_user)s has been moved to %(to_user)s"
 msgstr ""
 
 #, python-format
@@ -1374,6 +1368,13 @@ msgstr ""
 msgctxt "web.game.queued"
 msgid "Queued"
 msgstr ""
+
+#, python-format
+msgctxt "web.game.queued_hidden"
+msgid "%(count)s player name is hidden because this is a blind game."
+msgid_plural "%(count)s player names are hidden because this is a blind game."
+msgstr[0] ""
+msgstr[1] ""
 
 msgctxt "web.game.entered_guild"
 msgid "Entered Guild"

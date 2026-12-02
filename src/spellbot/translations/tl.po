@@ -225,6 +225,10 @@ msgctxt "lfg.no_previous_game"
 msgid "You have not played a game in this guild yet."
 msgstr "Hindi ka pa nakapaglaro ng game sa guild na ito."
 
+msgctxt "lfg.rematch_blocked"
+msgid "A rematch isn't possible because someone from your last game has blocked another player in it."
+msgstr "Hindi puwede ang rematch dahil may isa sa huling game mo na nag-block ng ibang player doon."
+
 msgctxt "lfg.run_in_game_channel"
 msgid "Please run this command in the same channel as your game."
 msgstr "Paki-run ang command na ito sa channel na ginagamit mo sa iyong game."
@@ -365,16 +369,6 @@ msgstr ""
 "Tinutulungan ng SpellBot ang iyong komunidad na makahanap at makapaglaro ng mga laro ng Magic: The Gathering nang magkakasama. Upang i-configure ang iyong server, mga channel, at mga gantimpala para sa mga manlalaro, bisitahin ang dashboard ng SpellBot.\n"
 "\n"
 "[I-configure ang SpellBot →](%(link)s)"
-
-#, python-format
-msgctxt "admin.user_move_error"
-msgid "Error: %(error)s"
-msgstr "Error: %(error)s"
-
-#, python-format
-msgctxt "admin.user_moved"
-msgid "User %(from_user)s has been moved to %(to_user)s"
-msgstr "Inilipat sa %(to_user)s ang user na %(from_user)s"
 
 #, python-format
 msgctxt "admin.expire_dequeued"
@@ -1396,6 +1390,13 @@ msgstr "Mga Manlalaro"
 msgctxt "web.game.queued"
 msgid "Queued"
 msgstr "Naka-queue"
+
+#, python-format
+msgctxt "web.game.queued_hidden"
+msgid "%(count)s player name is hidden because this is a blind game."
+msgid_plural "%(count)s player names are hidden because this is a blind game."
+msgstr[0] "%(count)s pangalan ng player ang nakatago dahil blind game ito."
+msgstr[1] "%(count)s (na) pangalan ng player ang nakatago dahil blind game ito."
 
 msgctxt "web.game.entered_guild"
 msgid "Entered Guild"

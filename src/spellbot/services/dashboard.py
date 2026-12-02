@@ -8,8 +8,10 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from sqlalchemy import case, distinct, extract, func, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
-from spellbot.database import DatabaseSession, any_of, engine
+from spellbot.database import DatabaseSession, any_of
 from spellbot.enums import (
     COMMANDER_FORMATS,
     GAME_BRACKET_ORDER,
@@ -20,6 +22,7 @@ from spellbot.enums import (
 from spellbot.models import Block, Channel, Game, Guild, Play, Queue, User
 from spellbot.services.labels import BRACKET_LABEL, FORMAT_LABEL, SERVICE_LABEL
 from spellbot.services.plays import extract_ngrams, normalize_rule
+from spellbot.settings import psycopg_url, settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1344,35 +1347,83 @@ def json_cell(value: Any) -> Any:
     return str(value)
 
 
+# Set when the console's role can do more than read: it is a superuser, can make roles or
+# databases, bypasses row security, can run server programs or touch server files, or can
+# create in a schema or write to a table or sequence. A role like that could get out of the
+# read-only transaction (a query can `COMMIT` and keep going) or run commands on the server.
+SQL_CONSOLE_UNSAFE_ROLE = """
+SELECT
+    r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolbypassrls
+    OR pg_has_role(current_user, 'pg_execute_server_program', 'MEMBER')
+    OR pg_has_role(current_user, 'pg_read_server_files', 'MEMBER')
+    OR pg_has_role(current_user, 'pg_write_server_files', 'MEMBER')
+    OR EXISTS (
+        SELECT 1 FROM pg_namespace n
+        WHERE n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
+        AND has_schema_privilege(n.oid, 'CREATE')
+    )
+    OR EXISTS (
+        SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
+        AND (
+            (
+                c.relkind IN ('r', 'p')
+                AND has_table_privilege(c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE')
+            )
+            OR (c.relkind = 'S' AND has_sequence_privilege(c.oid, 'UPDATE'))
+        )
+    )
+FROM pg_roles r
+WHERE r.rolname = current_user
+"""
+
+
 async def dashboard_run_sql(query: str) -> dict[str, Any]:
     """
     Run an ad-hoc read-only SQL query for the admin SQL console.
 
-    The query runs on a dedicated connection inside a `READ ONLY` transaction
-    with a statement timeout, and that transaction is always rolled back, so it
-    cannot modify data even if a write statement slips through. A dedicated
-    connection (rather than the request's `DatabaseSession`) is required because
-    the shared engine runs in `AUTOCOMMIT` mode, where a per-statement
-    `SET TRANSACTION READ ONLY` would not hold. Results are capped at
+    The query runs as the SELECT-only role in `SQL_CONSOLE_DATABASE_URL`, on a connection
+    of its own, and the console stays off until that is set. A query can end the read-only
+    transaction with `COMMIT` and keep going, so the role's privileges are what keep the
+    data safe. The console checks the role first and refuses one that can do more than read
+    (see `SQL_CONSOLE_UNSAFE_ROLE`). The query still runs inside a `READ ONLY` transaction
+    with a statement timeout that is rolled back. Results are capped at
     `SQL_CONSOLE_MAX_ROWS` rows.
 
     Returns `{"columns", "rows", "row_count", "truncated"}` on success, or
-    `{"error": <message>}` if the statement is empty or the database rejects it.
+    `{"error": <message>}` if the console is off, its role can do more than read, the
+    statement is empty, or the database rejects it.
     """
     query = query.strip().rstrip(";").strip()
     if not query:
         return {"error": "Empty query."}
+    if not settings.SQL_CONSOLE_DATABASE_URL:
+        return {
+            "error": (
+                "The SQL console is off. Set SQL_CONSOLE_DATABASE_URL to a SELECT-only"
+                " database role to turn it on."
+            ),
+        }
+    console_engine = create_async_engine(
+        psycopg_url(settings.SQL_CONSOLE_DATABASE_URL),
+        connect_args={"application_name": "spellbot-sql-console"},
+        poolclass=NullPool,
+    )
     try:
-        async with engine.get().connect() as raw_conn:
-            # Override the engine's AUTOCOMMIT default so we get a real
-            # transaction that `SET TRANSACTION READ ONLY` can pin down.
-            conn = await raw_conn.execution_options(isolation_level="READ COMMITTED")
+        async with console_engine.connect() as conn:
             trans = await conn.begin()
             try:
                 await conn.execute(text("SET TRANSACTION READ ONLY"))
                 await conn.execute(
                     text(f"SET LOCAL statement_timeout = {int(SQL_CONSOLE_TIMEOUT_MS)}"),
                 )
+                if (await conn.execute(text(SQL_CONSOLE_UNSAFE_ROLE))).scalar():
+                    return {
+                        "error": (
+                            "The SQL console's database role can do more than SELECT."
+                            " Point SQL_CONSOLE_DATABASE_URL at a SELECT-only role."
+                        ),
+                    }
                 result = await conn.execute(text(query))
                 if not result.returns_rows:
                     return {"columns": [], "rows": [], "row_count": 0, "truncated": False}
@@ -1394,3 +1445,5 @@ async def dashboard_run_sql(query: str) -> dict[str, Any]:
         # violations) back to the console rather than 500-ing the request.
         message = str(getattr(ex, "orig", ex)) or ex.__class__.__name__
         return {"error": message.strip()}
+    finally:
+        await console_engine.dispose()

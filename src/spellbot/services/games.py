@@ -341,7 +341,8 @@ async def game_detail_view(game_id: int) -> dict[str, Any] | None:
     Return a rich dictionary of all information associated with a game.
 
     Intended for the public game detail web page. Excludes the game `password`
-    and per-play `pin` (both are secrets that gate verification).
+    and per-play `pin` (both are secrets that gate verification). A pending blind
+    game also leaves out who is queued, giving only how many, as its Discord post does.
     """
     game = (
         await DatabaseSession.execute(select(Game).where(Game.id == game_id))
@@ -385,6 +386,10 @@ async def game_detail_view(game_id: int) -> dict[str, Any] | None:
         .scalars()
         .all()
     )
+
+    queued_count = len(queues)
+    if game.blind and game.started_at is None:
+        queues = []
 
     user_xids = {p.user_xid for p in plays} | {q.user_xid for q in queues}
     user_names: dict[int, str | None] = {}
@@ -453,6 +458,7 @@ async def game_detail_view(game_id: int) -> dict[str, Any] | None:
             }
             for queue in queues
         ],
+        "queued_count": queued_count,
     }
 
 

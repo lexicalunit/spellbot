@@ -151,6 +151,28 @@ psql --host="$YOUR_HOST" \
      --dbname="$YOUR_DATABASE_NAME"
 ```
 
+### Using the readonly user for the SQL console
+
+The SQL console on the owner dashboard connects as the role in `SQL_CONSOLE_DATABASE_URL` and stays off until that is set. Use the readonly user. Never use the app role or the admin user: a console query can end its read-only transaction with `COMMIT` and keep going, so the role's own privileges are all that stop it from changing data or running commands on the server.
+
+Before every query the console checks the role and refuses it if it can do more than read. That covers a superuser, a role that can create roles or databases, one with `pg_execute_server_program` or server file access, and one that can create in a schema or write to a table or sequence. This should return `f` (false):
+
+```sql
+SELECT has_schema_privilege('your_readonly_username', 'public', 'CREATE');
+```
+
+On PostgreSQL 14 and older every role can create in `public` by default. If the query returns `t`, give the app role that right directly and then take it away from everyone else:
+
+```sql
+GRANT CREATE ON SCHEMA public TO your_app_username;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+```
+
+To turn the console on in production:
+
+1. Add a `SQL_CONSOLE_DATABASE_URL` key to the environment's `spellbot/<env>` secret in AWS Secrets Manager, with the value `postgresql://your_readonly_username:password@your_host:5432/your_database_name`. URL-encode any special characters in the password. A reader endpoint works here too.
+2. Add `"SQL_CONSOLE_DATABASE_URL"` to `api_secret_names` in `infrastructure/app/modules/environment/ecs-task.tf` and run `terraform apply`. Do step 1 first: a task whose secret is missing a listed key fails to start.
+
 ## Local snapshot of production
 
 To see how the bot or the website behaves against real data, you can copy production into your local database.
