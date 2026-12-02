@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -11,12 +12,13 @@ import pytest_asyncio
 from aiohttp.client import _BaseRequestContextManager
 from sqlalchemy import select
 
+from spellbot import services
 from spellbot.data import PostData
 from spellbot.database import DatabaseSession
 from spellbot.enums import GameFormat
 from spellbot.models import Game, GameStatus, Play, User
 from spellbot.services import plays
-from spellbot.web import builder
+from spellbot.web import builder, tools
 from spellbot.web.api import rest
 from spellbot.web.api.rest import (
     close_http_session,
@@ -1179,6 +1181,35 @@ class TestPayloadId:
     def test_rejects_everything_else(self, value: object) -> None:
         with pytest.raises(ValueError, match="id"):
             rest.payload_id(value, User.xid)
+
+
+@pytest.mark.asyncio
+class TestSlowRequestBody:
+    @pytest.mark.parametrize("endpoint", ["record", "metadata"])
+    async def test_times_out_before_any_database_work(
+        self,
+        client: ClientSession,
+        factories: Factories,
+        monkeypatch: pytest.MonkeyPatch,
+        decoy: Decoy,
+        stub: Stub,
+        endpoint: str,
+    ) -> None:
+        factories.token.create(key="SLOW1")
+        monkeypatch.setattr(tools, "REQUEST_BODY_TIMEOUT_S", 0.05)
+        get_game = stub(services.games, "get")
+
+        async def slow_body() -> AsyncGenerator[bytes]:
+            yield b"{"
+            await asyncio.Event().wait()  # the rest of the body never comes
+
+        resp = await client.post(
+            f"/api/game/1/{endpoint}",
+            headers={"Authorization": "Bearer SLOW1", "Content-Type": "application/json"},
+            data=slow_body(),
+        )
+        assert resp.status == 408
+        decoy.verify(await get_game(ANY), times=0)
 
 
 @pytest.mark.asyncio

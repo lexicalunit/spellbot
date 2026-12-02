@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import logging
 from typing import TYPE_CHECKING, cast
@@ -197,13 +198,42 @@ async def at_rate_limit(key: str, *, limit: int = RATE_LIMIT) -> bool:
 type Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 
+# How long a client gets to send its whole request body.
+REQUEST_BODY_TIMEOUT_S = 10
+
+
+async def read_body(request: web.Request) -> web.Response | None:
+    """
+    Read the whole request body, or return the response to send if it took too long.
+
+    Call it before any database work. A client can send its body as slowly as it likes, and a
+    handler waiting on it while holding a pooled database connection lets a few slow requests
+    use up the pool for everyone. aiohttp keeps the body it read, so the handler's later
+    `request.post()` or `request.json()` doesn't wait on the client again.
+    """
+    if not request.body_exists:
+        return None
+    try:
+        async with asyncio.timeout(REQUEST_BODY_TIMEOUT_S):
+            await request.read()
+    except TimeoutError:
+        return web.Response(status=408, text="Request body took too long.")
+    return None
+
+
 def web_endpoint(resource: str) -> Callable[[Handler], Handler]:
-    """Trace a route as the `web` span `resource`, tagged with a request id, in a DB session."""
+    """
+    Trace a route as the `web` span `resource`, tagged with a request id, in a DB session.
+
+    The request body is read first (see `read_body`), so the session never waits on the client.
+    """
 
     def decorate(handler: Handler) -> Handler:
         @functools.wraps(handler)
         async def endpoint(request: web.Request) -> web.StreamResponse:
             tag_web_request(request)
+            if (too_slow := await read_body(request)) is not None:
+                return too_slow
             async with db_session_manager():
                 return await handler(request)
 

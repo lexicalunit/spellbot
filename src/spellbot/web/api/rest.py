@@ -27,6 +27,7 @@ from spellbot.web.tools import (
     already_rate_limited,
     parse_id,
     rate_limited,
+    read_body,
     route_id,
     tag_web_request,
 )
@@ -338,6 +339,8 @@ async def resolve_record_players(
 @tracer.wrap(name="rest", resource="game_record_endpoint")
 async def game_record_endpoint(request: web.Request) -> web.Response:
     tag_web_request(request)
+    if (too_slow := await read_body(request)) is not None:
+        return too_slow
     async with db_session_manager():
         try:
             game_id = route_id(request, "game")
@@ -433,6 +436,8 @@ def sanitize_metadata(payload: dict[str, Any]) -> str | None:
 async def game_metadata_endpoint(request: web.Request) -> web.Response:
     """Store a post-game report for a game (match time, winner, commanders, links, etc.)."""
     tag_web_request(request)
+    if (too_slow := await read_body(request)) is not None:
+        return too_slow
     async with db_session_manager():
         try:
             game_id = route_id(request, "game")

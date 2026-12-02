@@ -16,12 +16,13 @@ from sqlalchemy import func, select
 from spellbot.database import DatabaseSession
 from spellbot.enums import GameBracket, GameFormat
 from spellbot.models import Block, Channel, GameStatus, Guild, GuildAward, User
+from spellbot.web import tools
 from spellbot.web.api import record, viewer_auth
 from tests.mocks import decoys
 from tests.mocks.decoys import ANY
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable
 
     from aiohttp.abc import AbstractStreamWriter
     from aiohttp.client import ClientSession
@@ -2119,6 +2120,29 @@ class TestWebGuildAwards:
         assert award.role == "Veteran"
         assert award.message == "Congrats!"
         assert award.repeating is True
+
+    async def test_slow_body_times_out_before_any_database_work(
+        self,
+        client: ClientSession,
+        monkeypatch: pytest.MonkeyPatch,
+        decoy: Decoy,
+        stub: Stub,
+    ) -> None:
+        monkeypatch.setattr(tools, "REQUEST_BODY_TIMEOUT_S", 0.05)
+        open_session = stub(tools, "db_session_manager")
+
+        async def slow_body() -> AsyncGenerator[bytes]:
+            yield b"count=1"
+            await asyncio.Event().wait()  # the rest of the body never comes
+
+        resp = await client.post(
+            "/g/7903/awards/add",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            data=slow_body(),
+            allow_redirects=False,
+        )
+        assert resp.status == 408
+        decoy.verify(open_session(), times=0)
 
     async def test_add_award_rejects_a_moderator_role(
         self,
