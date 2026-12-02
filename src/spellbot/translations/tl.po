@@ -1532,6 +1532,10 @@ msgctxt "web.notify.js_error"
 msgid "Could not save your preferences. Please try again."
 msgstr "Hindi ma-save ang iyong mga kagustuhan. Pakisubukan muli."
 
+msgctxt "web.notify.js_not_member"
+msgid "Use SpellBot in this server first, then you can turn on notifications for it."
+msgstr "Gamitin muna ang SpellBot sa server na ito, at pagkatapos ay maaari mo nang i-on ang mga notification para dito."
+
 msgctxt "web.notify.js_pick_different"
 msgid "Pick different start and end hours"
 msgstr "Pumili ng magkaibang oras ng simula at pagtatapos"

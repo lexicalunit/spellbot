@@ -13,10 +13,13 @@ from sqlalchemy.sql.expression import cast as sa_cast
 
 from spellbot.data import AlertData
 from spellbot.database import DatabaseSession
-from spellbot.models import Alert, Game, GameStatus, Queue, User
+from spellbot.models import Alert, Game, GameStatus, Guild, GuildMember, Queue, User
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+    from sqlalchemy import ColumnElement
+    from sqlalchemy.orm import QueryableAttribute
 
 
 ACTIVE_HOURS_MAX_LENGTH = 8
@@ -184,6 +187,34 @@ def matches_or_empty(key: str, value: int) -> Any:
     )
 
 
+def subscribable_guild(
+    guild_xid: int,
+    user_xid: int | QueryableAttribute[int],
+) -> ColumnElement[bool]:
+    """
+    Whether the user may get alerts for the guild: it's listed publicly and they belong to it.
+
+    Every alert DM spends a slot from the bot-wide notification budget, so alerts are kept to
+    people SpellBot has seen in that server. Otherwise anyone could subscribe throwaway
+    accounts to every server and use up the budget for everyone else.
+    """
+    member = select(GuildMember.user_xid).where(
+        GuildMember.guild_xid == guild_xid,
+        GuildMember.user_xid == user_xid,
+    )
+    listed = select(Guild.xid).where(
+        Guild.xid == guild_xid,
+        Guild.banned.is_(False),
+        Guild.promote.is_(True),
+    )
+    return and_(member.exists(), listed.exists())
+
+
+async def may_subscribe(guild_xid: int, user_xid: int) -> bool:
+    """Whether the user may turn on alerts for the guild (see `subscribable_guild`)."""
+    return bool(await DatabaseSession.scalar(select(subscribable_guild(guild_xid, user_xid))))
+
+
 async def find_matching_user_xids(
     *,
     guild_xid: int,
@@ -208,6 +239,7 @@ async def find_matching_user_xids(
             and_(
                 Alert.deleted_at.is_(None),
                 Alert.guild_xid == guild_xid,
+                subscribable_guild(guild_xid, Alert.user_xid),
                 User.banned.is_(False),
                 matches_or_empty("formats", format),
                 matches_or_empty("brackets", bracket),

@@ -142,6 +142,8 @@ class Settings(BaseSettings):
     DM_WINDOW_SECONDS: int = 7200
     DM_WINDOW_LIMIT: int = 100
     DM_NOTIFICATION_BUDGET: int = 60
+    # Notification DMs one person may get per window, so nobody can use up the whole budget.
+    DM_NOTIFICATION_PER_USER: int = 5
 
     # Patreon
     PATREON_TOKEN: str | None = None

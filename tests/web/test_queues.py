@@ -1037,6 +1037,7 @@ class TestGuildNotifySaveEndpoint:
     ) -> None:
         guild = factories.guild.create(xid=983_001, name="Save Guild", icon="s.png")
         me = factories.user.create(xid=883_001, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
         get_viewer_fake = stub(queues_endpoint_mod, "get_viewer")
         decoy.when(await get_viewer_fake(ANY), ignore_extra_args=True).then_return((me.xid, "Me"))
 
@@ -1053,31 +1054,48 @@ class TestGuildNotifySaveEndpoint:
         assert saved.formats == [1]
         assert saved.brackets == [2]
 
-    async def test_persists_when_viewer_has_no_user_row(
+    async def test_rejects_a_viewer_who_is_not_a_member(
         self,
         client: WebClient,
         factories: Factories,
         decoy: Decoy,
         stub: Stub,
     ) -> None:
-        guild = factories.guild.create(xid=983_003, name="No User Guild", icon="n.png")
-        viewer_xid = 883_003
+        guild = factories.guild.create(xid=983_003, name="Not Mine", icon="n.png")
+        me = factories.user.create(xid=883_003, name="me")
         get_viewer_fake = stub(queues_endpoint_mod, "get_viewer")
-        decoy.when(await get_viewer_fake(ANY), ignore_extra_args=True).then_return(
-            (viewer_xid, "Me")
-        )
+        decoy.when(await get_viewer_fake(ANY), ignore_extra_args=True).then_return((me.xid, "Me"))
 
         resp = await client.post(
             f"/queues/g/{guild.xid}/notify",
-            data={"formats": ["1"], "brackets": ["2"]},
+            data={"formats": ["1"]},
+            headers={"Accept": "application/json"},
             allow_redirects=False,
         )
-        assert resp.status == 302
+        assert resp.status == 403
+        assert (await resp.json())["error"] == "not_member"
+        assert await alerts.get_for_user_guild(guild.xid, me.xid) is None
 
-        saved = await alerts.get_for_user_guild(guild.xid, viewer_xid)
-        assert saved is not None
-        assert saved.formats == [1]
-        assert saved.brackets == [2]
+    async def test_rejects_a_guild_that_is_not_listed(
+        self,
+        client: WebClient,
+        factories: Factories,
+        decoy: Decoy,
+        stub: Stub,
+    ) -> None:
+        guild = factories.guild.create(xid=983_004, name="Hidden", icon="h.png", promote=False)
+        me = factories.user.create(xid=883_004, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
+        get_viewer_fake = stub(queues_endpoint_mod, "get_viewer")
+        decoy.when(await get_viewer_fake(ANY), ignore_extra_args=True).then_return((me.xid, "Me"))
+
+        resp = await client.post(
+            f"/queues/g/{guild.xid}/notify",
+            data={"formats": ["1"]},
+            allow_redirects=False,
+        )
+        assert resp.status == 404
+        assert await alerts.get_for_user_guild(guild.xid, me.xid) is None
 
     async def test_returns_json_for_ajax_request(
         self,
@@ -1088,6 +1106,7 @@ class TestGuildNotifySaveEndpoint:
     ) -> None:
         guild = factories.guild.create(xid=983_010, name="Ajax Guild", icon="a.png")
         me = factories.user.create(xid=883_010, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
         get_viewer_fake = stub(queues_endpoint_mod, "get_viewer")
         decoy.when(await get_viewer_fake(ANY), ignore_extra_args=True).then_return((me.xid, "Me"))
 
@@ -1144,6 +1163,7 @@ class TestGuildNotifySaveEndpoint:
     ) -> None:
         guild = factories.guild.create(xid=983_011, name="Bad Guild", icon="b.png")
         me = factories.user.create(xid=883_011, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
         get_viewer_fake = stub(queues_endpoint_mod, "get_viewer")
         decoy.when(await get_viewer_fake(ANY), ignore_extra_args=True).then_return((me.xid, "Me"))
 
@@ -1166,6 +1186,7 @@ class TestGuildNotifySaveEndpoint:
     ) -> None:
         guild = factories.guild.create(xid=983_012, name="Unk Guild", icon="u.png")
         me = factories.user.create(xid=883_012, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
         get_viewer_fake = stub(queues_endpoint_mod, "get_viewer")
         decoy.when(await get_viewer_fake(ANY), ignore_extra_args=True).then_return((me.xid, "Me"))
 
@@ -1275,6 +1296,7 @@ class TestGuildNotifySaveEndpoint:
     ) -> None:
         guild = factories.guild.create(xid=983_023, name="Restore Save", icon="r.png")
         me = factories.user.create(xid=883_023, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
         original = await alerts.upsert(guild.xid, me.xid, formats=[1], brackets=[2])
         await alerts.delete(guild.xid, me.xid)
         get_viewer_fake = stub(queues_endpoint_mod, "get_viewer")
@@ -1386,6 +1408,7 @@ class TestGuildNotifyChannelsFieldset:
         ch_a = factories.channel.create(xid=984_401, name="alpha", guild=guild)
         ch_b = factories.channel.create(xid=984_402, name="bravo", guild=guild)
         me = factories.user.create(xid=884_004, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
         game_a = factories.game.create(guild=guild, channel=ch_a)
         game_b = factories.game.create(guild=guild, channel=ch_b)
         factories.play.create(user_xid=me.xid, game_id=game_a.id, og_guild_xid=guild.xid)
@@ -1419,6 +1442,7 @@ class TestGuildNotifyChannelsFieldset:
         guild = factories.guild.create(xid=984_005, name="BadChan", icon="x.png")
         ch_a = factories.channel.create(xid=984_501, name="alpha", guild=guild)
         me = factories.user.create(xid=884_005, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
         game_a = factories.game.create(guild=guild, channel=ch_a)
         factories.play.create(user_xid=me.xid, game_id=game_a.id, og_guild_xid=guild.xid)
         get_viewer_fake = stub(queues_endpoint_mod, "get_viewer")
@@ -1447,6 +1471,7 @@ class TestGuildNotifyChannelsFieldset:
         ch_fresh = factories.channel.create(xid=984_601, name="fresh", guild=guild)
         ch_stale = factories.channel.create(xid=984_602, name="stale", guild=guild)
         me = factories.user.create(xid=884_006, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
         game_fresh = factories.game.create(guild=guild, channel=ch_fresh)
         game_stale = factories.game.create(guild=guild, channel=ch_stale)
         factories.play.create(
@@ -1543,6 +1568,7 @@ class TestGuildNotifyActiveHours:
     ) -> None:
         guild = factories.guild.create(xid=985_010, name="Save Hours", icon="s.png")
         me = factories.user.create(xid=885_010, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
         get_viewer_fake = stub(queues_endpoint_mod, "get_viewer")
         decoy.when(await get_viewer_fake(ANY), ignore_extra_args=True).then_return((me.xid, "Me"))
 
@@ -1582,6 +1608,7 @@ class TestGuildNotifyActiveHours:
     ) -> None:
         guild = factories.guild.create(xid=985_011, name="No Hours", icon="n.png")
         me = factories.user.create(xid=885_011, name="me")
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=me.xid)
         get_viewer_fake = stub(queues_endpoint_mod, "get_viewer")
         decoy.when(await get_viewer_fake(ANY), ignore_extra_args=True).then_return((me.xid, "Me"))
 

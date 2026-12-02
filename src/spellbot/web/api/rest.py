@@ -411,10 +411,12 @@ def sanitize_metadata(payload: dict[str, Any]) -> str | None:
     prevents `javascript:`/`data:` URIs from becoming stored XSS on the public
     game detail page, which renders each link as an `<a href>`.
     """
-    # A present-but-unparseable `reported_at` is rejected so the stored value is always
-    # a valid timestamp — `set_metadata` casts it in SQL for its stale-write guard.
-    if payload.get("reported_at") is not None and services.games.report_timestamp(payload) is None:
-        return "invalid reported_at"
+    # A time that is present but unparseable or in the future is rejected, so a stored one is
+    # always valid. `set_metadata` casts `reported_at` in SQL for its stale-write guard, and
+    # `start_from_report` stores `started_at` as the game's start.
+    for key in ("reported_at", "started_at", "ended_at"):
+        if payload.get(key) is not None and services.games.report_timestamp(payload, key) is None:
+            return f"invalid {key}"
     players = payload.get("players")
     if players is not None:
         if not isinstance(players, list):

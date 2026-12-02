@@ -766,7 +766,7 @@ class TestOperationsSendUser:
     ) -> None:
         caplog.set_level(logging.INFO)
         try_consume_dm_slot_fake = stub(operations, "try_consume_dm_slot")
-        decoy.when(await try_consume_dm_slot_fake("notification")).then_return(False)
+        decoy.when(await try_consume_dm_slot_fake("notification", user.id)).then_return(False)
 
         await safe_send_user(user, "content", kind="notification")
 

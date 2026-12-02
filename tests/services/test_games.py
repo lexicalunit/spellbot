@@ -30,6 +30,8 @@ from tests.factories import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+    from freezegun.api import FrozenDateTimeFactory
+
     from tests.fixtures import Factories
 
 pytestmark = pytest.mark.use_db
@@ -339,6 +341,11 @@ class TestServiceGames:
 
 
 class TestReportTimestamp:
+    @pytest.fixture(autouse=True)
+    def after_the_reports(self, freezer: FrozenDateTimeFactory) -> None:
+        # The reports here are from 2026, and a report can't be from the future.
+        freezer.move_to("2027-01-01")
+
     def test_none_metadata(self) -> None:
         assert games.report_timestamp(None) is None
 
@@ -364,6 +371,26 @@ class TestReportTimestamp:
         assert result == datetime(2026, 7, 11, 18, 0, tzinfo=UTC)
         assert result.tzinfo is not None
 
+    def test_offset_value_converted_to_utc(self) -> None:
+        result = games.report_timestamp({"reported_at": "2026-07-11T18:00:00-05:00"})
+        assert result is not None
+        assert result.utcoffset() == timedelta(0)
+        assert result == datetime(2026, 7, 11, 23, 0, tzinfo=UTC)
+
+    def test_value_past_year_9999_in_utc(self) -> None:
+        assert (
+            games.report_timestamp({"started_at": "9999-12-31T23:59:59-15:00"}, "started_at")
+            is None
+        )
+
+    def test_future_value(self) -> None:
+        later = datetime.now(tz=UTC) + games.REPORT_CLOCK_SKEW + timedelta(minutes=1)
+        assert games.report_timestamp({"reported_at": later.isoformat()}) is None
+
+    def test_value_within_clock_skew(self) -> None:
+        soon = datetime.now(tz=UTC) + games.REPORT_CLOCK_SKEW / 2
+        assert games.report_timestamp({"reported_at": soon.isoformat()}) == soon
+
 
 class TestReportedPlayerXids:
     def test_parses_string_and_numeric_ids(self) -> None:
@@ -385,6 +412,11 @@ class TestReportedPlayerXids:
 
 @pytest.mark.asyncio
 class TestServiceGamesStartFromReport:
+    @pytest.fixture(autouse=True)
+    def after_the_reports(self, freezer: FrozenDateTimeFactory) -> None:
+        # The reports here are from 2026, and a report can't be from the future.
+        freezer.move_to("2027-01-01")
+
     REPORT_STARTED_AT = datetime(2026, 9, 19, 19, 22, 22, tzinfo=UTC)
 
     def report(self, *xids: object) -> dict[str, object]:

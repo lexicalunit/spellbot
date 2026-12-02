@@ -1534,6 +1534,10 @@ msgctxt "web.notify.js_error"
 msgid "Could not save your preferences. Please try again."
 msgstr "Impossible d'enregistrer vos préférences. Veuillez réessayer."
 
+msgctxt "web.notify.js_not_member"
+msgid "Use SpellBot in this server first, then you can turn on notifications for it."
+msgstr "Utilisez d'abord SpellBot sur ce serveur, puis vous pourrez activer les notifications pour celui-ci."
+
 msgctxt "web.notify.js_pick_different"
 msgid "Pick different start and end hours"
 msgstr "Choisissez des heures de début et de fin différentes"

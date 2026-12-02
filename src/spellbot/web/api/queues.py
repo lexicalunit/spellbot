@@ -396,9 +396,11 @@ async def guild_notify_save_endpoint(request: web.Request) -> web.StreamResponse
     except ValueError as ex:
         return notify_error(request, 400, "invalid_active_hours", str(ex))
     async with db_session_manager():
-        # Alerts reference their guild, so one for an unknown guild can't be saved.
-        if await services.guilds.get(guild_xid) is None:
+        # Alerts are only for publicly listed servers, the same ones this page is shown for.
+        if await services.queues.guild_summary(guild_xid) is None:
             return notify_error(request, 404, "not_found")
+        if not await services.alerts.may_subscribe(guild_xid, viewer_xid):
+            return notify_error(request, 403, "not_member")
         played_channels = await services.queues.viewer_played_channels(
             viewer_xid,
             guild_xid,

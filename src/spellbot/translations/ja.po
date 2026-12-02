@@ -1525,6 +1525,10 @@ msgctxt "web.notify.js_error"
 msgid "Could not save your preferences. Please try again."
 msgstr "設定を保存できませんでした。もう一度お試しください。"
 
+msgctxt "web.notify.js_not_member"
+msgid "Use SpellBot in this server first, then you can turn on notifications for it."
+msgstr "まずこのサーバーでSpellBotを使ってください。その後、このサーバーの通知をオンにできます。"
+
 msgctxt "web.notify.js_pick_different"
 msgid "Pick different start and end hours"
 msgstr "開始時刻と終了時刻を別々に選択してください"

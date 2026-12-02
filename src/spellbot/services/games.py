@@ -167,11 +167,23 @@ async def get_many(game_ids: Sequence[int]) -> list[GameData]:
     return await games_to_data(result.scalars().all())
 
 
+# How far ahead of our clock a report's time may be, to allow for the reporter's clock running
+# a little fast. Anything later is refused: a game "started" far in the future would stay at the
+# top of the public "started recently" lists for good, and one past year 9999 can be stored but
+# can't be read back, which breaks every page that loads it.
+REPORT_CLOCK_SKEW = timedelta(minutes=5)
+
+
 def report_timestamp(
     metadata: dict[str, Any] | None,
     key: str = "reported_at",
 ) -> datetime | None:
-    """Parse a report's `key` timestamp into a datetime, or `None` if absent/invalid."""
+    """
+    Parse a report's `key` timestamp into a UTC datetime, or `None` if absent or invalid.
+
+    A time later than `REPORT_CLOCK_SKEW` from now is invalid, as is one that can't be
+    converted to UTC.
+    """
     if not metadata:
         return None
     value = metadata.get(key)
@@ -179,10 +191,14 @@ def report_timestamp(
         return None
     try:
         parsed = datetime.fromisoformat(value)
-    except ValueError:
+        # Treat naive timestamps as UTC, and convert the rest, so every value is comparable
+        # and stored with an offset PostgreSQL accepts.
+        parsed = parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    except ValueError, OverflowError:
         return None
-    # Normalize naive timestamps to UTC so aware/naive values are always comparable.
-    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+    if parsed > datetime.now(tz=UTC) + REPORT_CLOCK_SKEW:
+        return None
+    return parsed
 
 
 class MetadataWrite(Enum):

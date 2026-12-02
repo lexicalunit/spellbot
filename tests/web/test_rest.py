@@ -1214,6 +1214,11 @@ class TestSlowRequestBody:
 
 @pytest.mark.asyncio
 class TestGameMetadataEndpoint:
+    @pytest.fixture(autouse=True)
+    def after_the_reports(self, freezer: FrozenDateTimeFactory) -> None:
+        # The reports here are from 2026, and a report can't be from the future.
+        freezer.move_to("2027-01-01")
+
     async def test_game_metadata_success(
         self,
         client: ClientSession,
@@ -1726,3 +1731,12 @@ class TestGameMetadataEndpoint:
         )
         assert bad_ts.status == 400
         assert (await bad_ts.json())["error"] == "invalid reported_at"
+
+        for key in ("started_at", "ended_at"):
+            future = await client.post(
+                f"/api/game/{game.id}/metadata",
+                headers={"Authorization": "Bearer META_BIG"},
+                json={key: "9999-12-31T23:59:59-15:00"},
+            )
+            assert future.status == 400
+            assert (await future.json())["error"] == f"invalid {key}"

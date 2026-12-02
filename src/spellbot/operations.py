@@ -713,7 +713,7 @@ async def safe_send_user(
     if not hasattr(user, "send"):
         return log_warning("no send method on user %(user)s %(xid)s", user=user, xid=user_xid)
 
-    if not await try_consume_dm_slot(kind):
+    if not await try_consume_dm_slot(kind, user_xid):
         return log_info(
             "dm rate limit reached, skipping %(kind)s dm to %(user)s %(xid)s",
             kind=kind,

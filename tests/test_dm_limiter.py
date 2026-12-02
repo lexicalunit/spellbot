@@ -8,6 +8,7 @@ from spellbot.dm_limiter import (
     DM_LIMIT_SCRIPT,
     threshold_for,
     try_consume_dm_slot,
+    user_window_key,
     window_key_for,
 )
 from spellbot.settings import settings
@@ -75,10 +76,27 @@ class TestTryConsumeDmSlot:
         serve_redis(monkeypatch, redis)
         await try_consume_dm_slot("notification")
 
-        [(script, numkeys, key, _window, _now, threshold, _member)] = redis.evals
+        [(script, numkeys, key, _window, _now, _member, threshold)] = redis.evals
         assert (script, numkeys) == (DM_LIMIT_SCRIPT, 1)
         assert key == window_key_for("notification")
         assert threshold == str(settings.DM_NOTIFICATION_BUDGET)
+
+    async def test_also_counts_against_the_recipients_window(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        redis = FakeRedis()
+        serve_redis(monkeypatch, redis)
+        await try_consume_dm_slot("notification", 42)
+
+        [(script, numkeys, *keys_and_args)] = redis.evals
+        assert (script, numkeys) == (DM_LIMIT_SCRIPT, 2)
+        keys, (_window, _now, _member, *thresholds) = keys_and_args[:2], keys_and_args[2:]
+        assert keys == [window_key_for("notification"), user_window_key(42)]
+        assert thresholds == [
+            str(settings.DM_NOTIFICATION_BUDGET),
+            str(settings.DM_NOTIFICATION_PER_USER),
+        ]
 
 
 @pytest.mark.asyncio

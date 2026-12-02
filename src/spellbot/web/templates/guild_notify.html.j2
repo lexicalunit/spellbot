@@ -206,6 +206,7 @@
             var successMessage = {{ t("web.notify.js_saved") | tojson }};
             var offMessage = {{ t("web.notify.js_off") | tojson }};
             var errorMessage = {{ t("web.notify.js_error") | tojson }};
+            var notMemberMessage = {{ t("web.notify.js_not_member") | tojson }};
             var hideTimer = null;
             var offCb = document.getElementById("notify-off");
             var fieldsets = form.querySelectorAll(".notify__fieldset");
@@ -355,7 +356,12 @@
                         var msg = (offCb && offCb.checked) ? offMessage : successMessage;
                         showToast(msg, false);
                     } else {
-                        showToast(errorMessage, true);
+                        resp.json().then(function (body) {
+                            var notMember = body && body.error === "not_member";
+                            showToast(notMember ? notMemberMessage : errorMessage, true);
+                        }).catch(function () {
+                            showToast(errorMessage, true);
+                        });
                     }
                 }).catch(function () {
                     showToast(errorMessage, true);

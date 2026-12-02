@@ -350,11 +350,13 @@ class TestFindMatchingUserXids:
         wants_channel = factories.user.create()
         wants_other_channel = factories.user.create()
         wants_anything = factories.user.create()
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=wants_format.xid)
         factories.alert.create(
             guild_xid=guild.xid,
             user_xid=wants_format.xid,
             preferences={"formats": [GameFormat.COMMANDER.value], "brackets": [], "channels": []},
         )
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=wants_other_format.xid)
         factories.alert.create(
             guild_xid=guild.xid,
             user_xid=wants_other_format.xid,
@@ -364,16 +366,19 @@ class TestFindMatchingUserXids:
                 "channels": [],
             },
         )
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=wants_channel.xid)
         factories.alert.create(
             guild_xid=guild.xid,
             user_xid=wants_channel.xid,
             preferences={"formats": [], "brackets": [], "channels": [channel.xid]},
         )
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=wants_other_channel.xid)
         factories.alert.create(
             guild_xid=guild.xid,
             user_xid=wants_other_channel.xid,
             preferences={"formats": [], "brackets": [], "channels": [channel.xid + 99]},
         )
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=wants_anything.xid)
         factories.alert.create(
             guild_xid=guild.xid,
             user_xid=wants_anything.xid,
@@ -396,6 +401,7 @@ class TestFindMatchingUserXids:
     ) -> None:
         channel = factories.channel.create(guild=guild)
         banned = factories.user.create(banned=True)
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=banned.xid)
         factories.alert.create(
             guild_xid=guild.xid,
             user_xid=banned.xid,
@@ -422,6 +428,7 @@ class TestFindMatchingUserXids:
         in_pending_other = factories.user.create()
         free = factories.user.create()
         for user in (in_pending_other, free):
+            factories.guild_member.create(guild_xid=guild.xid, user_xid=user.xid)
             factories.alert.create(
                 guild_xid=guild.xid,
                 user_xid=user.xid,
@@ -453,6 +460,7 @@ class TestFindMatchingUserXids:
         in_started = factories.user.create()
         in_deleted = factories.user.create()
         for user in (in_started, in_deleted):
+            factories.guild_member.create(guild_xid=guild.xid, user_xid=user.xid)
             factories.alert.create(
                 guild_xid=guild.xid,
                 user_xid=user.xid,
@@ -500,6 +508,7 @@ class TestFindMatchingUserXids:
         outside = factories.user.create()
         wrap_within = factories.user.create()
         no_hours = factories.user.create()
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=within.xid)
         factories.alert.create(
             guild_xid=guild.xid,
             user_xid=within.xid,
@@ -510,6 +519,7 @@ class TestFindMatchingUserXids:
                 "active_hours": {"start": 8, "end": 16, "tz": "UTC"},
             },
         )
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=outside.xid)
         factories.alert.create(
             guild_xid=guild.xid,
             user_xid=outside.xid,
@@ -520,6 +530,7 @@ class TestFindMatchingUserXids:
                 "active_hours": {"start": 17, "end": 22, "tz": "UTC"},
             },
         )
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=wrap_within.xid)
         factories.alert.create(
             guild_xid=guild.xid,
             user_xid=wrap_within.xid,
@@ -530,6 +541,7 @@ class TestFindMatchingUserXids:
                 "active_hours": {"start": 22, "end": 12, "tz": "UTC"},
             },
         )
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=no_hours.xid)
         factories.alert.create(
             guild_xid=guild.xid,
             user_xid=no_hours.xid,
@@ -544,6 +556,54 @@ class TestFindMatchingUserXids:
         )
 
         assert set(result) == {within.xid, wrap_within.xid, no_hours.xid}
+
+    async def test_only_members_of_a_listed_guild(self, factories: Factories) -> None:
+        guild = factories.guild.create()
+        hidden = factories.guild.create(promote=False)
+        banned = factories.guild.create(banned=True)
+        member = factories.user.create()
+        outsider = factories.user.create()
+        for g in (guild, hidden, banned):
+            factories.guild_member.create(guild_xid=g.xid, user_xid=member.xid)
+            for user in (member, outsider):
+                factories.alert.create(
+                    guild_xid=g.xid,
+                    user_xid=user.xid,
+                    preferences={"formats": [], "brackets": [], "channels": []},
+                )
+
+        matched = {
+            g.xid: await alerts.find_matching_user_xids(
+                guild_xid=g.xid,
+                format=GameFormat.COMMANDER.value,
+                bracket=GameBracket.NONE.value,
+                channel_xid=1,
+            )
+            for g in (guild, hidden, banned)
+        }
+
+        assert matched == {guild.xid: [member.xid], hidden.xid: [], banned.xid: []}
+
+
+@pytest.mark.asyncio
+class TestMaySubscribe:
+    async def test_member_of_a_listed_guild(self, factories: Factories) -> None:
+        guild = factories.guild.create()
+        user = factories.user.create()
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=user.xid)
+        assert await alerts.may_subscribe(guild.xid, user.xid)
+
+    async def test_not_a_member(self, factories: Factories) -> None:
+        guild = factories.guild.create()
+        user = factories.user.create()
+        assert not await alerts.may_subscribe(guild.xid, user.xid)
+
+    @pytest.mark.parametrize("flags", [{"promote": False}, {"banned": True}])
+    async def test_guild_not_listed(self, factories: Factories, flags: dict[str, bool]) -> None:
+        guild = factories.guild.create(**flags)
+        user = factories.user.create()
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=user.xid)
+        assert not await alerts.may_subscribe(guild.xid, user.xid)
 
 
 @pytest.mark.asyncio

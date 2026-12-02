@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The website reads a request's body, with a 10 second limit, before using the database.
 - Analytics membership checks stop asking Discord about servers SpellBot can't see.
 - Analytics membership checks honor Discord's rate limits.
+- Game reports can't set times in the future, which could break the public queues pages.
+- Queue notifications are only for members of publicly listed servers.
+- Each person gets at most 5 queue notification DMs per window, so nobody can use up the budget.
 
 ### Removed
 
