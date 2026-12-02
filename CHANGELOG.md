@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [v24.1.7](https://github.com/lexicalunit/spellbot/releases/tag/v24.1.7) - 2026-12-01
+
 ### Changed
 
 - The Castlog and Convoke monitors now ignore a lone failed request and alert on three or more.
