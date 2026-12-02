@@ -38,7 +38,7 @@ from spellbot.services.plays import (
 )
 from spellbot.settings import settings
 from spellbot.web.api.admin_auth import is_owner_request
-from spellbot.web.api.moderation import viewer_is_moderator
+from spellbot.web.api.moderation import award_role_is_privileged, viewer_is_moderator
 from spellbot.web.api.oauth import safe_relative_path
 from spellbot.web.api.viewer_auth import get_viewer
 from spellbot.web.tools import (
@@ -387,6 +387,10 @@ AWARD_ERRORS = {
     "message_too_long": f"An award message can't be longer than {AWARD_MESSAGE_MAX} characters.",
     "bad_count": "An award needs a whole number of games.",
     "zero_count": "An award can't be given for fewer than 1 game.",
+    "privileged_role": (
+        "An award can't give or take a role with moderator powers, such as Administrator,"
+        " Ban Members or Manage Roles, or a SpellBot admin or moderator role."
+    ),
 }
 
 
@@ -871,6 +875,8 @@ async def award_add_endpoint(request: web.Request) -> web.Response:
     if values is None:
         assert error is not None
         return award_error_redirect(guild_xid, error)
+    if await award_role_is_privileged(guild_xid, values["role"]):
+        return award_error_redirect(guild_xid, "privileged_role")
     await services.guilds.award_add(
         guild_xid,
         values["count"],
@@ -895,6 +901,8 @@ async def award_update_endpoint(request: web.Request) -> web.Response:
     if values is None:
         assert error is not None
         return award_error_redirect(guild_xid, error)
+    if await award_role_is_privileged(guild_xid, values["role"]):
+        return award_error_redirect(guild_xid, "privileged_role")
     updated = await services.guilds.award_update(
         guild_xid,
         award_id,

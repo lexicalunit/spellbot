@@ -33,6 +33,7 @@ from .utils import (
     bot_can_send_messages,
     log_info,
     log_warning,
+    role_is_privileged,
 )
 
 # Error code that are due to user configuration issues that we can't work around.
@@ -798,6 +799,14 @@ async def safe_add_role(
         if not discord_role:
             logger.warning(
                 "warning: in guild %s (%s), could not manage role: could not find role: %s",
+                guild.name,
+                guild.id,
+                str(role),
+            )
+            return
+        if role_is_privileged(discord_role.name, discord_role.permissions):
+            logger.warning(
+                "warning: in guild %s (%s), refused to manage privileged award role: %s",
                 guild.name,
                 guild.id,
                 str(role),

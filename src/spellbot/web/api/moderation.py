@@ -8,12 +8,13 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
+import discord
 import httpx
 
 from spellbot import services
 from spellbot.database import DatabaseSession, db_session_manager
 from spellbot.settings import settings
-from spellbot.utils import is_moderator
+from spellbot.utils import is_moderator, role_is_privileged
 from spellbot.web.tools import over_rate_limit
 
 if TYPE_CHECKING:
@@ -305,3 +306,37 @@ def decide_moderator(
         has_ban_members=has_ban_members,
         role_names=role_names,
     )
+
+
+async def award_role_is_privileged(guild_xid: int, role_name: str) -> bool:
+    """
+    Whether the guild's role with this name is one an award must never give or take.
+
+    The name alone settles SpellBot's own admin and moderator roles. Otherwise the guild's
+    roles are checked, from the cache or Discord. A role this can't see yet, or a guild it
+    can't reach, passes here: the bot runs the same check again before every grant.
+    """
+    if role_is_privileged(role_name, discord.Permissions.none()):
+        return True
+    if not settings.BOT_TOKEN or guild_inaccessible(guild_xid):
+        return False
+    if time.monotonic() < discord_backoff.until:
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            guild = await guild_roles(client, guild_xid)
+    except httpx.HTTPError:
+        logger.warning("could not check award role %s in guild %s", role_name, guild_xid)
+        return False
+    if guild is None:
+        return False
+    for role in guild.get("roles", []):
+        if role.get("name") != role_name:
+            continue
+        try:
+            permissions = discord.Permissions(int(role.get("permissions", 0)))
+        except TypeError, ValueError:
+            permissions = discord.Permissions.none()
+        if role_is_privileged(role_name, permissions):
+            return True
+    return False

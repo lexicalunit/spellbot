@@ -2120,6 +2120,43 @@ class TestWebGuildAwards:
         assert award.message == "Congrats!"
         assert award.repeating is True
 
+    async def test_add_award_rejects_a_moderator_role(
+        self,
+        mod_client: ClientSession,
+        factories: Factories,
+    ) -> None:
+        guild = factories.guild.create(xid=7901, name="guild")
+        resp = await mod_client.post(
+            f"/g/{guild.xid}/awards/add",
+            data={"count": "1", "role": "Moderator (trial)", "message": "x"},
+            allow_redirects=False,
+        )
+        assert resp.status == 302
+        assert resp.headers["Location"] == f"/g/{guild.xid}/awards?award_error=privileged_role"
+        awards = await DatabaseSession.execute(
+            select(GuildAward).where(GuildAward.guild_xid == guild.xid),
+        )
+        assert awards.scalars().all() == []
+
+    async def test_update_award_rejects_a_moderator_role(
+        self,
+        mod_client: ClientSession,
+        factories: Factories,
+    ) -> None:
+        guild = factories.guild.create(xid=7902, name="guild")
+        award = factories.guild_award.create(guild=guild, count=5, role="old", message="m")
+        resp = await mod_client.post(
+            f"/g/{guild.xid}/awards/{award.id}/update",
+            data={"count": "1", "role": "SpellBot Admin", "message": "m"},
+            allow_redirects=False,
+        )
+        assert resp.status == 302
+        assert resp.headers["Location"] == f"/g/{guild.xid}/awards?award_error=privileged_role"
+        DatabaseSession.expire_all()
+        unchanged = await DatabaseSession.get(GuildAward, award.id)
+        assert unchanged is not None
+        assert unchanged.role == "old"
+
     async def test_add_award_rejects_zero_count(
         self,
         mod_client: ClientSession,

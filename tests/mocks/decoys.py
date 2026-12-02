@@ -157,7 +157,14 @@ def text_channel(
     return channel
 
 
-def role(decoy: Decoy, guild: discord.Guild, *, role_id: int, name: str) -> discord.Role:
+def role(
+    decoy: Decoy,
+    guild: discord.Guild,
+    *,
+    role_id: int,
+    name: str,
+    permissions: int = 0,
+) -> discord.Role:
     """Build a real role in `guild`."""
     data: RolePayload = {
         "id": role_id,
@@ -166,7 +173,7 @@ def role(decoy: Decoy, guild: discord.Guild, *, role_id: int, name: str) -> disc
         "colors": {"primary_color": 0, "secondary_color": None, "tertiary_color": None},
         "hoist": False,
         "position": 0,
-        "permissions": "0",
+        "permissions": str(permissions),
         "managed": False,
         "mentionable": False,
         "flags": 0,

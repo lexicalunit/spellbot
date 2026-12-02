@@ -15,6 +15,7 @@ from spellbot.i18n import t
 from spellbot.metrics import tag_span
 from spellbot.models import GameStatus
 from spellbot.settings import settings
+from spellbot.utils import escape_markdown
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -122,7 +123,7 @@ class GameData:
             "game_start": game_start,
         }
         for i, player in enumerate(self.players):
-            placeholders[f"player_name_{i + 1}"] = player.name
+            placeholders[f"player_name_{i + 1}"] = escape_markdown(player.name)
         return placeholders
 
     def apply_placeholders(self, placeholders: dict[str, str], text: str) -> str:
@@ -281,13 +282,13 @@ class GameData:
         if self.rules:
             embed.add_field(
                 name=t("game.field.rules", locale=locale),
-                value=self.rules,
+                value=escape_markdown(self.rules),
                 inline=False,
             )
         if self.war_id and self.war_title:
             embed.add_field(
                 name=t("game.field.guild_war", locale=locale),
-                value=self.war_title,
+                value=escape_markdown(self.war_title),
                 inline=False,
             )
         if self.blind and not dm:
@@ -469,7 +470,7 @@ class GameData:
         player_parts: list[tuple[int, str, str]] = [
             (
                 player.xid,
-                player.name,
+                escape_markdown(player.name),
                 emoji(player.xid),
             )
             for player in self.players

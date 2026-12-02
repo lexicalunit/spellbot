@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
+import re
 import types
 from typing import TYPE_CHECKING, Any, cast
 
@@ -57,6 +58,43 @@ UNKNOWN_CHANNEL_CODE = 10003
 # Discord API error code indicating that the interaction has already been acknowledged.
 # This can happen when we try to defer an interaction that was already responded to.
 ALREADY_ACKNOWLEDGED_CODE = 40060
+
+
+# A bare link, which Discord shows as itself. It's left as is, because a backslash inside it
+# would change where it goes. Brackets and the inline markdown characters other than `_` end
+# it, so markdown can't hide inside one. Underscores are common in real links.
+BARE_LINK = r"(?:https?|steam)://[^\s<\[\]*~`|]+[^\s<\[\]*~`|.,:;\"')]"
+
+# Characters that start Discord markdown anywhere: emphasis, code, spoilers and masked links
+# (`[text](url)`). The backslash is one too, so text can't cancel an escape added here.
+MARKDOWN_CHARACTER = r"[\\*_~`|\[\]]"
+
+# Block quotes, headings, subtext (`-#`) and lists only start at the beginning of a line.
+MARKDOWN_LINE_START = r"^[ \t]*[>#-]"
+
+MARKDOWN_ESCAPE = re.compile(
+    f"(?P<link>{BARE_LINK})|(?P<markdown>{MARKDOWN_CHARACTER}|{MARKDOWN_LINE_START})",
+    re.MULTILINE,
+)
+
+
+def escape_markdown(text: str) -> str:
+    """
+    Escape the markdown in text a user wrote, so Discord shows it as plain text.
+
+    Use it for anything a player controls that goes into a message or embed, such as game rules
+    or display names. Otherwise a player could, for example, put a masked link that hides where
+    it goes into a game post SpellBot sends to other players.
+    """
+
+    def escape(match: re.Match[str]) -> str:
+        if link := match["link"]:
+            return link
+        markdown = match["markdown"]
+        # A line-start match keeps its indent, and the backslash goes before the marker.
+        return f"{markdown[:-1]}\\{markdown[-1]}"
+
+    return MARKDOWN_ESCAPE.sub(escape, text)
 
 
 def log_warning(log: str, exc_info: bool = False, **kwargs: Any) -> None:
@@ -205,6 +243,34 @@ def is_moderator(
         return True
     return any(
         name == settings.ADMIN_ROLE or name.startswith(settings.MOD_PREFIX) for name in role_names
+    )
+
+
+# Permissions an award role must not carry: Discord's elevated (moderation) permissions, the
+# ones that need two-factor auth on servers that require it, and a few more that reach every
+# member or the server's records.
+PRIVILEGED_PERMISSIONS = discord.Permissions.elevated() | discord.Permissions(
+    mention_everyone=True,
+    manage_nicknames=True,
+    manage_events=True,
+    view_audit_log=True,
+)
+
+
+def role_is_privileged(name: str, permissions: discord.Permissions) -> bool:
+    """
+    Whether an award must never give or take this role.
+
+    A game is enough to earn an award, so an award role can't carry moderator powers, in
+    Discord through its permissions or in SpellBot through its name (see `is_moderator`).
+    """
+    if permissions.value & PRIVILEGED_PERMISSIONS.value:
+        return True
+    return is_moderator(
+        is_guild_owner=False,
+        has_admin=False,
+        has_ban_members=False,
+        role_names=[name],
     )
 
 

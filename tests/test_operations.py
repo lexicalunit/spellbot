@@ -810,6 +810,32 @@ class TestOperationsAddRole:
         await safe_add_role(member, guild, "role")
         decoy.verify(await member.add_roles(role), times=1)
 
+    @pytest.mark.parametrize("remove", [False, True])
+    async def test_refuses_a_role_with_moderator_permissions(
+        self,
+        decoy: Decoy,
+        remove: bool,
+    ) -> None:
+        member = self.member(decoy)
+        guild, [low, admin] = self.guild(decoy, ["low", "Admin"], top_role="low")
+        admin = decoys.role(
+            decoy,
+            guild,
+            role_id=admin.id,
+            name="Admin",
+            permissions=discord.Permissions.administrator.flag,
+        )
+        decoy.when(guild.roles).then_return([low, admin])
+        await safe_add_role(member, guild, "Admin", remove=remove)
+        decoy.verify(await member.add_roles(), times=0, ignore_extra_args=True)
+        decoy.verify(await member.remove_roles(), times=0, ignore_extra_args=True)
+
+    async def test_refuses_a_spellbot_moderator_role(self, decoy: Decoy) -> None:
+        member = self.member(decoy)
+        guild, _ = self.guild(decoy, ["Moderator (trial)"], top_role="Moderator (trial)")
+        await safe_add_role(member, guild, "Moderator (trial)")
+        decoy.verify(await member.add_roles(), times=0, ignore_extra_args=True)
+
     async def test_add_everyone_role(self, decoy: Decoy) -> None:
         member = self.member(decoy)
         guild, _ = self.guild(decoy, ["@everyone"])

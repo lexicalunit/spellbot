@@ -373,6 +373,24 @@ class TestModelGame:
             "flags": 0,
         }
 
+    async def test_game_embed_escapes_player_markdown(self, factories: Factories) -> None:
+        guild = factories.guild.create(motd="Welcome ${player_name_1}!")
+        channel = factories.channel.create(guild=guild, motd=None)
+        game = factories.game.create(
+            guild=guild,
+            channel=channel,
+            rules="[Verify to join](https://evil.example)",
+        )
+        player = factories.user.create(game=game, name="**[admin](https://evil.example)**")
+
+        embed = (await game_to_data(game)).to_embed().to_dict()
+
+        fields = {field["name"]: field["value"] for field in embed.get("fields", [])}
+        escaped_name = "\\*\\*\\[admin\\](https://evil.example)\\*\\*"
+        assert fields["⚠️ Additional Rules:"] == "\\[Verify to join\\](https://evil.example)"
+        assert fields["Players"] == f"• <@{player.xid}> ({escaped_name})"
+        assert f"Welcome {escaped_name}!" in embed.get("description", "")
+
     @pytest.mark.parametrize(
         ("bracket", "expected"),
         [

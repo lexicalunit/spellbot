@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `/lfg` friends and `/game` players must be members of the server.
 - The owner SQL console now runs as a SELECT-only role set in `SQL_CONSOLE_DATABASE_URL`.
 - The SQL console refuses a role that can do more than SELECT, and only accepts a JSON body.
+- Game posts escape markdown in rules, player names and war titles, so they can't hide links.
+- Awards can't give or take roles with moderator permissions or SpellBot admin or mod roles.
 
 ### Removed
 

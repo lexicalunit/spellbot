@@ -21,11 +21,13 @@ from spellbot.utils import (
     bot_can_read,
     bot_can_role,
     bot_can_send_messages,
+    escape_markdown,
     is_admin,
     is_guild,
     is_mod,
     is_moderator,
     log_warning,
+    role_is_privileged,
     safe_permissions_for,
     traced_interaction,
     user_can_moderate,
@@ -498,3 +500,65 @@ class TestTracedInteraction:
         (param,) = Probe.probe.parameters
         assert param.type is discord.AppCommandOptionType.user
         assert param.description == "who"
+
+
+class TestEscapeMarkdown:
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            pytest.param("plain text", "plain text", id="plain"),
+            pytest.param(
+                "[Verify](https://evil.example)",
+                "\\[Verify\\](https://evil.example)",
+                id="masked-link",
+            ),
+            pytest.param(
+                "[a](https://a) [b](https://b)",
+                "\\[a\\](https://a) \\[b\\](https://b)",
+                id="two-masked-links",
+            ),
+            pytest.param(
+                "https://x.com/[a](https://evil)",
+                "https://x.com/\\[a\\](https://evil)",
+                id="masked-link-after-bare-link",
+            ),
+            pytest.param("**b** _i_ ~~s~~ `c` ||x||", None, id="inline"),
+            pytest.param("\\*", "\\\\\\*", id="backslash-cannot-cancel-escape"),
+            pytest.param("see https://a.b/c_d-e, ok", "see https://a.b/c_d-e, ok", id="bare-link"),
+            pytest.param("https://a.b/c*d*", "https://a.b/c\\*d\\*", id="markdown-ends-bare-link"),
+            pytest.param("# h\n-# s\n  - l\n> q", "\\# h\n\\-# s\n  \\- l\n\\> q", id="lines"),
+            pytest.param("Jean-Luc #1 > all", "Jean-Luc #1 > all", id="mid-line"),
+        ],
+    )
+    def test_escape_markdown(self, text: str, expected: str | None) -> None:
+        if expected is None:
+            expected = "".join(f"\\{c}" if c in "*_~`|" else c for c in text)
+        assert escape_markdown(text) == expected
+
+
+class TestRoleIsPrivileged:
+    @pytest.mark.parametrize(
+        ("name", "permissions", "expected"),
+        [
+            pytest.param("Veteran", discord.Permissions.none(), False, id="plain"),
+            pytest.param(
+                "Veteran",
+                discord.Permissions(send_messages=True, embed_links=True),
+                False,
+                id="ordinary-permissions",
+            ),
+            pytest.param("Admin", discord.Permissions(administrator=True), True, id="admin"),
+            pytest.param("Mods", discord.Permissions(ban_members=True), True, id="ban-members"),
+            pytest.param("Roles", discord.Permissions(manage_roles=True), True, id="manage-roles"),
+            pytest.param("Loud", discord.Permissions(mention_everyone=True), True, id="everyone"),
+            pytest.param("SpellBot Admin", discord.Permissions.none(), True, id="spellbot-admin"),
+            pytest.param("Moderator (trial)", discord.Permissions.none(), True, id="moderator"),
+        ],
+    )
+    def test_role_is_privileged(
+        self,
+        name: str,
+        permissions: discord.Permissions,
+        expected: bool,
+    ) -> None:
+        assert role_is_privileged(name, permissions) is expected

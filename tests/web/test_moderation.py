@@ -7,6 +7,7 @@ import time
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
+import discord
 import httpx
 import pytest
 
@@ -633,3 +634,57 @@ class TestPerViewerRateLimit:
         assert await moderation.viewer_is_moderator(1, 100) is True
 
         assert keys == ["moderator_lookup:1"]
+
+
+@pytest.mark.asyncio
+class TestAwardRoleIsPrivileged:
+    ADMIN = str(discord.Permissions.administrator.flag)
+
+    async def test_spellbot_role_name_needs_no_lookup(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        requests = serve_httpx(monkeypatch, in_order())
+        assert await moderation.award_role_is_privileged(100, "Moderator (trial)")
+        assert requests == []
+
+    async def test_role_with_moderator_permissions(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        roles = [{"id": "500", "name": "Admin", "permissions": self.ADMIN}]
+        serve_httpx(monkeypatch, in_order(guild_response("2", roles)))
+        assert await moderation.award_role_is_privileged(100, "Admin")
+
+    async def test_ordinary_role(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        moderation.guild_cache_put(
+            100,
+            {
+                "owner_id": "2",
+                "roles": [
+                    {"id": "500", "name": "Admin", "permissions": self.ADMIN},
+                    {"id": "501", "name": "Veteran", "permissions": "0"},
+                    {"id": "502", "name": "Odd", "permissions": "not a number"},
+                ],
+            },
+        )
+        assert not await moderation.award_role_is_privileged(100, "Veteran")
+        assert not await moderation.award_role_is_privileged(100, "Odd")
+        assert not await moderation.award_role_is_privileged(100, "Missing")
+
+    async def test_without_a_bot_token(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(moderation.settings, "BOT_TOKEN", None)
+        assert not await moderation.award_role_is_privileged(100, "Admin")
+
+    async def test_inaccessible_guild(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        moderation.inaccessible_guilds[100] = time.monotonic() + 60
+        assert not await moderation.award_role_is_privileged(100, "Admin")
+
+    async def test_while_discord_is_rate_limiting(self) -> None:
+        moderation.discord_backoff.until = time.monotonic() + 60
+        assert not await moderation.award_role_is_privileged(100, "Admin")
+
+    async def test_guild_the_bot_cannot_see(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        serve_httpx(monkeypatch, in_order(httpx.Response(403, json={})))
+        assert not await moderation.award_role_is_privileged(100, "Admin")
+
+    async def test_discord_unreachable(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        serve_httpx(monkeypatch, raising())
+        assert not await moderation.award_role_is_privileged(100, "Admin")
