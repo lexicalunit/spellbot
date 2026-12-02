@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Game posts escape markdown in rules, player names and war titles, so they can't hide links.
 - Awards can't give or take roles with moderator permissions or SpellBot admin or mod roles.
 - The website reads a request's body, with a 10 second limit, before using the database.
+- Analytics membership checks stop asking Discord about servers SpellBot can't see.
+- Analytics membership checks honor Discord's rate limits.
 
 ### Removed
 

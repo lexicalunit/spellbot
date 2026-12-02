@@ -114,6 +114,16 @@ def guild_inaccessible(guild_xid: int) -> bool:
     return True
 
 
+def mark_guild_inaccessible(guild_xid: int) -> None:
+    """Remember that Discord told us the bot can't see this guild, so we stop asking for a while."""
+    inaccessible_guilds[guild_xid] = time.monotonic() + INACCESSIBLE_GUILD_TTL_S
+
+
+def discord_backing_off() -> bool:
+    """Whether Discord has asked us to wait before sending more requests."""
+    return time.monotonic() < discord_backoff.until
+
+
 def retry_after_s(response: httpx.Response) -> float:
     """How long a 429 response asks us to wait, in seconds."""
     try:
@@ -161,7 +171,7 @@ async def fetch_guild(client: httpx.AsyncClient, guild_xid: int) -> dict[str, An
     """Fetch and cache a guild's roles, or remember and return None if the bot can't see it."""
     response = await discord_get(client, f"/guilds/{guild_xid}")
     if response.status_code in INACCESSIBLE_GUILD_STATUSES:
-        inaccessible_guilds[guild_xid] = time.monotonic() + INACCESSIBLE_GUILD_TTL_S
+        mark_guild_inaccessible(guild_xid)
         return None
     response.raise_for_status()
     guild = response.json()
@@ -177,7 +187,7 @@ async def guild_roles(client: httpx.AsyncClient, guild_xid: int) -> dict[str, An
 
 async def may_ask_discord(viewer_xid: int) -> bool:
     """Whether Discord may be asked right now on this viewer's behalf."""
-    if time.monotonic() < discord_backoff.until:
+    if discord_backing_off():
         return False
     if await over_rate_limit(f"moderator_lookup:{viewer_xid}"):
         logger.warning("moderator lookups rate limited for viewer %s", viewer_xid)
@@ -320,7 +330,7 @@ async def award_role_is_privileged(guild_xid: int, role_name: str) -> bool:
         return True
     if not settings.BOT_TOKEN or guild_inaccessible(guild_xid):
         return False
-    if time.monotonic() < discord_backoff.until:
+    if discord_backing_off():
         return False
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:

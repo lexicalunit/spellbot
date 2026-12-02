@@ -17,6 +17,12 @@ from spellbot import services
 from spellbot.database import DatabaseSession, db_session_manager
 from spellbot.models import Guild, GuildMember
 from spellbot.settings import settings
+from spellbot.web.api.moderation import (
+    discord_backing_off,
+    discord_get,
+    guild_inaccessible,
+    mark_guild_inaccessible,
+)
 from spellbot.web.api.record import moderated_route, request_is_moderator, require_moderator_page
 from spellbot.web.signing import generate_signed_url, validate_signature
 from spellbot.web.tools import route_id, tag_web_request
@@ -42,6 +48,9 @@ MEMBERSHIP_TIMEOUT_S = 5.0
 
 # Discord's "you are asking too often" status.
 RATE_LIMITED_STATUS = 429
+
+# Discord's JSON error code for a guild that doesn't exist or the bot isn't in.
+UNKNOWN_GUILD_CODE = 10004
 
 
 def has_valid_signature(request: web.Request, guild_xid: int) -> bool:
@@ -226,6 +235,7 @@ class Membership(StrEnum):
     LEFT = "left"
     UNKNOWN = "unknown"
     RATE_LIMITED = "rate_limited"
+    GUILD_INACCESSIBLE = "guild_inaccessible"
 
 
 async def recently_checked_members(guild_xid: int, user_xids: list[int]) -> set[int]:
@@ -259,18 +269,21 @@ async def check_guild_member(
     guild_xid: int,
     user_xid: int,
 ) -> Membership:
-    """Ask Discord whether a user is still a member of a guild."""
-    headers = {"Authorization": f"Bot {settings.BOT_TOKEN}"}
+    """
+    Ask Discord whether a user is still a member of a guild.
+
+    This goes through `discord_get`, so a 429 starts the back-off moderation lookups share.
+    """
     try:
-        response = await client.get(
-            f"https://discord.com/api/v10/guilds/{guild_xid}/members/{user_xid}",
-            headers=headers,
-        )
+        response = await discord_get(client, f"/guilds/{guild_xid}/members/{user_xid}")
     except Exception as ex:
         logger.warning("check_guild_member failure for %s/%s: %s", guild_xid, user_xid, ex)
         return Membership.UNKNOWN
     if response.status_code == 200:
         return Membership.MEMBER
+    if response.status_code == 403 or is_unknown_guild(response):
+        logger.warning("check_guild_member: the bot can't see guild %s", guild_xid)
+        return Membership.GUILD_INACCESSIBLE
     if response.status_code == 404:
         return Membership.LEFT
     if response.status_code == RATE_LIMITED_STATUS:
@@ -283,6 +296,29 @@ async def check_guild_member(
         user_xid,
     )
     return Membership.UNKNOWN
+
+
+def is_unknown_guild(response: httpx.Response) -> bool:
+    """Whether a 404 is about the guild itself rather than the member."""
+    if response.status_code != 404:
+        return False
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("code") == UNKNOWN_GUILD_CODE
+
+
+def may_check_membership(guild_xid: int) -> bool:
+    """
+    Whether Discord may be asked about this guild's members right now.
+
+    Every check spends the bot token's budget from the IP the bot shares, and Discord bans
+    that IP for a while after too many 401, 403 or 429 answers. So a guild the bot can't see
+    is skipped (a moderator could remove the bot and keep loading the page), and nothing is
+    asked while Discord wants us to back off.
+    """
+    return not guild_inaccessible(guild_xid) and not discord_backing_off()
 
 
 async def check_membership_and_update(
@@ -304,16 +340,15 @@ async def check_membership_and_update(
     fresh = await recently_checked_members(guild_xid, user_xids)
 
     results: list[dict[str, Any]] = []
-    # Once Discord starts refusing, stop asking for the rest of this request. 429s count
-    # toward an invalid request budget for the whole bot token, so continuing to ask after
-    # the first refusal is how a slow page turns into a banned token.
-    rate_limited = False
+    # Once Discord refuses, stop asking for the rest of this request and the requests after
+    # it: a 429 starts the shared back-off, and a guild the bot can't see is remembered.
+    refused = False
     async with httpx.AsyncClient(timeout=MEMBERSHIP_TIMEOUT_S) as client:
         for player in players:
             user_xid = int(player["user_xid"])
             player_copy = dict(player)
             player_copy["left_server"] = False
-            if user_xid in fresh or rate_limited:
+            if user_xid in fresh or refused or not may_check_membership(guild_xid):
                 results.append(player_copy)
                 continue
             membership = await check_guild_member(client, guild_xid, user_xid)
@@ -322,8 +357,11 @@ async def check_membership_and_update(
                 await delete_guild_member(guild_xid, user_xid)
             elif membership is Membership.MEMBER:
                 await mark_membership_checked(guild_xid, user_xid)
+            elif membership is Membership.GUILD_INACCESSIBLE:
+                mark_guild_inaccessible(guild_xid)
+                refused = True
             elif membership is Membership.RATE_LIMITED:
-                rate_limited = True
+                refused = True
             results.append(player_copy)
     return results
 

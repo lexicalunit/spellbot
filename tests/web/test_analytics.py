@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
@@ -16,7 +17,7 @@ from spellbot.models import GameStatus
 from spellbot.services import analytics as analytics_module
 from spellbot.settings import settings
 from spellbot.web import signing
-from spellbot.web.api import analytics
+from spellbot.web.api import analytics, moderation
 from spellbot.web.api.analytics import Membership, check_guild_member
 from spellbot.web.signing import generate_signed_url
 from tests.mocks import decoys
@@ -33,6 +34,12 @@ if TYPE_CHECKING:
     from tests.fixtures import Factories, Stub
 
 pytestmark = pytest.mark.use_db
+
+
+@pytest.fixture(autouse=True)
+def reset_discord_guards() -> None:
+    moderation.inaccessible_guilds.clear()
+    moderation.discord_backoff.until = 0.0
 
 
 def record_checks(monkeypatch: pytest.MonkeyPatch, result: Membership) -> list[int]:
@@ -686,6 +693,31 @@ class TestWebAnalyticsMembershipChecks:
         async with client_for(in_order(httpx.Response(429))) as client:
             assert await check_guild_member(client, 12345, 67890) is Membership.RATE_LIMITED
 
+    async def test_check_guild_member_forbidden(self) -> None:
+        """A 403 means the bot can't see the guild, not that the user left."""
+        async with client_for(in_order(httpx.Response(403))) as client:
+            result = await check_guild_member(client, 12345, 67890)
+        assert result is Membership.GUILD_INACCESSIBLE
+
+    async def test_check_guild_member_unknown_guild(self) -> None:
+        """A 404 about the guild itself means the bot can't see it."""
+        response = httpx.Response(404, json={"code": analytics.UNKNOWN_GUILD_CODE})
+        async with client_for(in_order(response)) as client:
+            result = await check_guild_member(client, 12345, 67890)
+        assert result is Membership.GUILD_INACCESSIBLE
+
+    async def test_check_guild_member_unknown_member(self) -> None:
+        """A 404 about the member means they left."""
+        response = httpx.Response(404, json={"code": 10007})
+        async with client_for(in_order(response)) as client:
+            assert await check_guild_member(client, 12345, 67890) is Membership.LEFT
+
+    async def test_check_guild_member_rate_limit_starts_shared_backoff(self) -> None:
+        response = httpx.Response(429, headers={"Retry-After": "30"})
+        async with client_for(in_order(response)) as client:
+            await check_guild_member(client, 12345, 67890)
+        assert moderation.discord_backing_off()
+
     async def test_check_guild_member_unexpected_status(self) -> None:
         """Any other status is unknown rather than a departure."""
         async with client_for(in_order(httpx.Response(500))) as client:
@@ -1192,3 +1224,37 @@ class TestMembershipTTL:
 
         assert result[0]["left_server"] is False
         assert await analytics.recently_checked_members(guild.xid, [user.xid]) == set()
+
+    async def test_guild_the_bot_cannot_see_is_remembered(
+        self,
+        factories: Factories,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        guild = factories.guild.create(xid=905)
+        users = [factories.user.create(xid=xid) for xid in (9051, 9052)]
+        for user in users:
+            factories.guild_member.create(guild_xid=guild.xid, user_xid=user.xid)
+        checked = record_checks(monkeypatch, Membership.GUILD_INACCESSIBLE)
+        players = self.players(*(user.xid for user in users))
+
+        first = await analytics.check_membership_and_update(guild.xid, players)
+        await analytics.check_membership_and_update(guild.xid, players)
+
+        # One refusal stops the rest of that request and every request after it.
+        assert checked == [users[0].xid]
+        assert [player["left_server"] for player in first] == [False, False]
+
+    async def test_nothing_is_asked_while_discord_wants_a_backoff(
+        self,
+        factories: Factories,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        guild = factories.guild.create(xid=906)
+        user = factories.user.create(xid=9061)
+        factories.guild_member.create(guild_xid=guild.xid, user_xid=user.xid)
+        checked = record_checks(monkeypatch, Membership.MEMBER)
+        moderation.discord_backoff.until = time.monotonic() + 60
+
+        await analytics.check_membership_and_update(guild.xid, self.players(user.xid))
+
+        assert checked == []
