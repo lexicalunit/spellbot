@@ -22,11 +22,13 @@ from spellbot.utils import (
     bot_can_role,
     bot_can_send_messages,
     escape_markdown,
+    has_mentions,
     is_admin,
     is_guild,
     is_mod,
     is_moderator,
     log_warning,
+    resolve_role_mentions,
     role_is_privileged,
     safe_permissions_for,
     traced_interaction,
@@ -98,6 +100,40 @@ def interaction(
     found.channel = channel
     decoy.when(found.guild).then_return(guild)
     return found
+
+
+class TestUtilsMentions:
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            pytest.param("Hi <@&Commander>!", "Hi <@&5001>!", id="name"),
+            pytest.param("<@& commander night >", "<@&5002>", id="ignores-case-and-padding"),
+            pytest.param("<@&cedh> <@&cEDH>", "<@&5004> <@&5003>", id="exact-case-wins"),
+            pytest.param("<@&Modern>", None, id="unknown-role"),
+            pytest.param("<@Commander> @Commander @&Commander", None, id="other-formats"),
+            pytest.param("<@&725510263251402832> <@725510263251402832>", None, id="ids"),
+            pytest.param("@everyone @here", None, id="everyone"),
+        ],
+    )
+    def test_resolve_role_mentions(self, decoy: Decoy, text: str, expected: str | None) -> None:
+        guild = guild_with(decoy)
+        names = ["Commander", "Commander Night", "cEDH", "cedh"]
+        roles = [role(decoy, name, guild=guild, position=i) for i, name in enumerate(names, 1)]
+        assert resolve_role_mentions(text, roles) == (expected or text)
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            pytest.param("Hi <@&725510263251402832>!", True, id="role"),
+            pytest.param("Hi <@725510263251402832>!", True, id="user"),
+            pytest.param("Hi <@!725510263251402832>!", True, id="older-user"),
+            pytest.param("Hi @everyone", True, id="everyone"),
+            pytest.param("Hi @here", True, id="here"),
+            pytest.param("Hi <@&2024> <@nobody> @Commander", False, id="names"),
+        ],
+    )
+    def test_has_mentions(self, text: str, expected: bool) -> None:
+        assert has_mentions(text) is expected
 
 
 class TestUtilsLogging:

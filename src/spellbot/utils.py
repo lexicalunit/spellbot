@@ -97,6 +97,41 @@ def escape_markdown(text: str) -> str:
     return MARKDOWN_ESCAPE.sub(escape, text)
 
 
+# A role mention as written on the website, such as `<@&role name>`.
+WRITTEN_ROLE_MENTION = re.compile(r"<@&(?P<name>[^<>]+)>")
+
+# The mentions Discord understands: users and roles by ID, plus everyone and here. Older user
+# mentions have a `!`.
+DISCORD_MENTION = re.compile(r"<@[&!]?\d{17,20}>|@everyone|@here")
+
+
+def resolve_role_mentions(text: str, roles: Iterable[discord.Role]) -> str:
+    """
+    Replace the name in each `<@&role name>` with the ID Discord needs, ignoring case.
+
+    A mention that has an ID already, or a name that isn't found, is left as it is.
+    """
+    roles = list(roles)
+    # Roles can have names that only differ by case, so an exact match wins.
+    exact = {role.name: role.mention for role in roles}
+    any_case = {role.name.lower(): role.mention for role in roles}
+
+    def mention(match: re.Match[str]) -> str:
+        name = match["name"].strip()
+        return exact.get(name) or any_case.get(name.lower()) or match[0]
+
+    return WRITTEN_ROLE_MENTION.sub(mention, text)
+
+
+def has_mentions(text: str) -> bool:
+    """
+    Whether text has any mentions that Discord understands.
+
+    Pass text through `resolve_role_mentions` first, or roles mentioned by name are missed.
+    """
+    return DISCORD_MENTION.search(text) is not None
+
+
 def log_warning(log: str, exc_info: bool = False, **kwargs: Any) -> None:
     if kwargs:
         log = log % kwargs

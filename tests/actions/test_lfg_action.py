@@ -27,7 +27,7 @@ from spellbot.operations import VoiceChannelSuggestion
 from spellbot.services.awards import NewAward
 from spellbot.settings import settings
 from tests.mocks import create_mock_game, create_mock_guild, create_mock_user, mock_discord_object
-from tests.mocks.decoys import ANY, captured
+from tests.mocks.decoys import ANY, captured, role
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -42,6 +42,10 @@ if TYPE_CHECKING:
 from datetime import UTC, datetime
 
 pytestmark = pytest.mark.use_db
+
+ROLE_XID = 725510263251402832
+ROLE_MENTION = f"<@&{ROLE_XID}>"
+USER_MENTION = "<@725510263251402833>"
 
 
 def create_test_post(
@@ -1014,6 +1018,87 @@ class TestLookingForGameAction:
 
         decoy.verify(await add_post_stub(ANY, ANY, ANY, ANY), times=0, ignore_extra_args=True)
 
+    @pytest.mark.parametrize(
+        ("extra", "seated", "followup_works", "separate"),
+        [
+            pytest.param("Join us <@&Commander>!", False, True, True, id="role"),
+            pytest.param(f"Ask {USER_MENTION}!", False, True, True, id="user"),
+            pytest.param("Ask <@amy>!", False, True, False, id="user-name"),
+            pytest.param("Have fun!", False, True, False, id="no-mentions"),
+            pytest.param("Join us <@&Commander>!", True, True, False, id="full-game"),
+            pytest.param("Join us <@&Commander>!", False, False, False, id="fallback"),
+            pytest.param("Join us <@&Commander>!", True, False, False, id="full-game-fallback"),
+        ],
+    )
+    async def test_handle_embed_creation_pings(
+        self,
+        action: LookingForGameAction,
+        decoy: Decoy,
+        stub: Stub,
+        monkeypatch: pytest.MonkeyPatch,
+        extra: str,
+        seated: bool,
+        followup_works: bool,
+        separate: bool,
+    ) -> None:
+        """Mentions only notify from a new message, so an extra message with any gets its own."""
+        assert action.guild
+        commander = role(decoy, action.guild, role_id=ROLE_XID, name="Commander")
+        decoy.when(action.guild.roles).then_return([commander])
+        monkeypatch.setattr(action, "channel_data", replace(action.channel_data, extra=extra))
+        players = [create_mock_user(xid=xid) for xid in (101, 102)]
+        game_data = create_mock_game(game_id=1, seats=2)
+        game_data.players = players if seated else players[:1]
+        message = decoy.mock(cls=discord.Message)
+        message.id = 11111
+        followup = stub(game_posts, "safe_followup_channel")
+        decoy.when(await followup(ANY), ignore_extra_args=True).then_return(
+            message if followup_works else None
+        )
+        reply = stub(game_posts, "safe_channel_reply")
+        decoy.when(await reply(ANY), ignore_extra_args=True).then_return(message)
+        add_post = stub(services.games, "add_post")
+        decoy.when(await add_post(ANY, ANY, ANY, ANY)).then_return(game_data)
+
+        await action.game_posts.handle_embed_creation(game_data, new=True, origin=False)
+
+        content = extra.replace("<@&Commander>", ROLE_MENTION)
+        mentions = matchers.ValueCaptor()
+        decoy.verify(
+            await followup(
+                action.interaction,
+                content=None if separate or not (seated or followup_works) else content,
+                embed=ANY,
+                view=ANY,
+                allowed_mentions=mentions,
+            ),
+            times=1,
+        )
+        assert captured(mentions, discord.AllowedMentions).roles is False
+        decoy.verify(
+            await reply(ANY, content=ANY),
+            times=int(separate or not followup_works),
+            ignore_extra_args=True,
+        )
+        if separate:
+            decoy.verify(
+                await reply(action.channel, content=content, allowed_mentions=mentions),
+                times=1,
+            )
+            assert captured(mentions, discord.AllowedMentions).roles is True
+        if not followup_works:
+            decoy.verify(
+                await reply(
+                    action.channel,
+                    content=content,
+                    embed=ANY,
+                    view=ANY,
+                    allowed_mentions=mentions,
+                ),
+                times=1,
+            )
+            assert captured(mentions, discord.AllowedMentions).roles is not seated
+
     async def test_handle_embed_creation_different_channel(
         self,
         action: LookingForGameAction,
@@ -1076,7 +1161,6 @@ class TestLookingForGameAction:
         decoy.verify(
             await origin_stub(
                 action.interaction,
-                content=ANY,
                 embed=matchers.IsA(discord.Embed),
                 view=ANY,
             ),

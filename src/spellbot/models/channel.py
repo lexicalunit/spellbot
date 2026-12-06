@@ -119,7 +119,8 @@ class Channel(Base):
     extra: Mapped[str | None] = mapped_column(
         String(255),
         doc=web_editable(
-            "Extra message content (which can contain role pings) added to game posts.",
+            "Extra message content added to game posts. To ping people, type "
+            "<@&role name>, <@user ID>, @everyone, or @here.",
         ),
     )
     voice_category: Mapped[str | None] = mapped_column(

@@ -19,6 +19,7 @@ from spellbot.operations import (
     safe_update_embed,
     safe_update_embed_origin,
 )
+from spellbot.utils import has_mentions, resolve_role_mentions
 from spellbot.views import BaseView, GameView
 
 from .base_action import info_embed
@@ -34,6 +35,12 @@ class GamePosts:
 
     def __init__(self, action: LookingForGameAction) -> None:
         self.action = action
+
+    def extra_content(self) -> str | None:
+        """Return the channel's extra message, with role names turned into mentions."""
+        assert self.action.guild
+        extra = self.action.channel_data.extra
+        return resolve_role_mentions(extra, self.action.guild.roles) if extra else extra
 
     @tracer.wrap()
     async def update_other_game_posts(self, other_game_ids: list[int]) -> None:
@@ -55,27 +62,44 @@ class GamePosts:
     ) -> GameData:
         assert self.action.guild
         assert self.action.channel
-        allowed_mentions = discord.AllowedMentions(everyone=True, users=False, roles=True)
-        if message := await safe_followup_channel(
+        # There's no reason to ping anyone about a game that's already full.
+        pings = bool(content) and has_mentions(content) and not game_data.fully_seated
+        no_mentions = discord.AllowedMentions.none()
+        ping_mentions = discord.AllowedMentions(everyone=True, users=True, roles=True)
+
+        # This followup edits the deferred response, and Discord doesn't notify anyone about
+        # mentions in an edit. Content that pings goes in its own message below instead.
+        message = await safe_followup_channel(
             self.action.interaction,
-            content=content,
+            content=None if pings else content,
             embed=embed,
             view=view,
-            allowed_mentions=allowed_mentions,
-        ) or (
-            message := await safe_channel_reply(
+            allowed_mentions=no_mentions,
+        )
+        if not message:
+            # This is a new message, so its own mentions do notify.
+            message = await safe_channel_reply(
                 self.action.channel,
                 content=content,
                 embed=embed,
                 view=view,
-                allowed_mentions=allowed_mentions,
+                allowed_mentions=ping_mentions if pings else no_mentions,
             )
-        ):
-            return await services.games.add_post(
-                game_data,
-                self.action.guild.id,
-                self.action.channel.id,
-                message.id,
+            pings = False
+        if not message:
+            return game_data
+
+        game_data = await services.games.add_post(
+            game_data,
+            self.action.guild.id,
+            self.action.channel.id,
+            message.id,
+        )
+        if pings:
+            await safe_channel_reply(
+                self.action.channel,
+                content=content,
+                allowed_mentions=ping_mentions,
             )
         return game_data
 
@@ -95,15 +119,13 @@ class GamePosts:
 
         # build the game post's embed and view:
         embed = self.action.game_embed(game_data, suggested_vc=suggested_vc, rematch=rematch)
-        content = self.action.channel_data.extra
-
         view = (
             None
             if game_data.fully_seated
             else GameView(bot=self.action.bot, locale=game_data.locale)
         )
         if new:  # create the initial game post:
-            return await self.create_initial_post(game_data, embed, view, content)
+            return await self.create_initial_post(game_data, embed, view, self.extra_content())
 
         # update the game post(s) for this game, which should already exist
         return await self.handle_embed_update(
@@ -145,20 +167,15 @@ class GamePosts:
                 # failed for find the channel for this post
                 continue
 
-            # The post we're going to update here is the origin post:
+            # The post we're going to update here is the origin post. Its content is left as it
+            # is, since the extra message might be in a message of its own.
             if (
                 self.action.interaction.message
                 and self.action.interaction.message.id == message_xid
+                and await safe_update_embed_origin(self.action.interaction, embed=embed, view=view)
             ):
-                content = self.action.channel_data.extra
-                if await safe_update_embed_origin(
-                    self.action.interaction,
-                    content=content,
-                    embed=embed,
-                    view=view,
-                ):
-                    # successfully updated the origin post
-                    continue
+                # successfully updated the origin post
+                continue
 
             message = safe_get_partial_message(channel, guild_xid, message_xid)
             if not message:

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- A channel's extra message now notifies people it pings, by being sent after the game post.
+- A channel's extra message can ping a role as `<@&role name>` and a user as `<@user ID>`.
+- Games that are already full when they're posted don't ping anyone.
+
 ## [v24.1.7](https://github.com/lexicalunit/spellbot/releases/tag/v24.1.7) - 2026-12-01
 
 ### Changed
