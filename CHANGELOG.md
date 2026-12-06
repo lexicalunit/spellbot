@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [v24.1.8](https://github.com/lexicalunit/spellbot/releases/tag/v24.1.8) - 2026-12-06
+
 ### Fixed
 
 - A channel's extra message now notifies people it pings, by being sent after the game post.

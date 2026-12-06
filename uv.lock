@@ -1810,7 +1810,7 @@ wheels = [
 
 [[package]]
 name = "spellbot"
-version = "24.1.7"
+version = "24.1.8"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
