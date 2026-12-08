@@ -23,8 +23,8 @@
   "devDependencies": {
     "@vitest/coverage-v8": "^5.1.0",
     "license-checker-evergreen": "^6.3.1",
-    "oxfmt": "^0.79.0",
-    "oxlint": "^1.94.0",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
     "prettier": "^3.10.1",
     "prettier-plugin-jinja-template": "^2.2.0",
     "vitest": "^5.0.1"
