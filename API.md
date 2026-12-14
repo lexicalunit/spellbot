@@ -101,7 +101,7 @@ Returns the public list of pending queues currently waiting for players, the lis
       "guild_locale": "en",
       "logo": "https://cdn.discordapp.com/icons/980001/abc.png",
       "format": "Commander",
-      "bracket": "Bracket 3: Upgraded",
+      "bracket": "Bracket 3: Clash",
       "service": "Convoke",
       "players": 2,
       "seats": 4,
@@ -136,7 +136,7 @@ Returns the public list of pending queues currently waiting for players, the lis
 | `queues[].guild_locale`       | `string`  | BCP-47-ish locale code recorded for the guild (e.g., `en`, `ja`).                                |
 | `queues[].logo`               | `string`  | URL of the guild's Discord icon, with a SpellBot default falling in when no icon is available.   |
 | `queues[].format`             | `string`  | Human-readable game format (e.g., `Commander`, `Modern`).                                        |
-| `queues[].bracket`            | `string`  | Human-readable commander bracket (e.g., `Bracket 3: Upgraded`, `None`).                          |
+| `queues[].bracket`            | `string`  | Human-readable commander bracket (e.g., `Bracket 3: Clash`, `None`).                          |
 | `queues[].service`            | `string`  | Game service the queue will use (e.g., `Convoke`, `SpellTable`).                                 |
 | `queues[].players`            | `integer` | Number of players currently queued.                                                              |
 | `queues[].seats`              | `integer` | Total seats available in the game.                                                               |
@@ -147,7 +147,7 @@ Returns the public list of pending queues currently waiting for players, the lis
 | `games[].guild_locale`        | `string`  | BCP-47-ish locale code recorded for the guild (e.g., `en`, `ja`).                                |
 | `games[].logo`                | `string`  | URL of the guild's Discord icon, with a SpellBot default falling in when no icon is available.   |
 | `games[].format`              | `string`  | Human-readable game format (e.g., `Commander`, `Modern`).                                        |
-| `games[].bracket`             | `string`  | Human-readable commander bracket (e.g., `Bracket 3: Upgraded`, `None`).                          |
+| `games[].bracket`             | `string`  | Human-readable commander bracket (e.g., `Bracket 3: Clash`, `None`).                          |
 | `games[].service`             | `string`  | Game service the game is using (e.g., `Convoke`, `SpellTable`).                                  |
 | `games[].seats`               | `integer` | Total seats in the game.                                                                         |
 | `games[].started_seconds_ago` | `integer` | Seconds elapsed since the game started.                                                          |

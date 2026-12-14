@@ -38,17 +38,17 @@ def generate_brackets_data(days: list[str]) -> list[dict[str, Any]]:
     brackets = [
         "None",
         "Bracket 1: Exhibition",
-        "Bracket 2: Core",
-        "Bracket 3: Upgraded",
-        "Bracket 4: Optimized",
-        "Bracket 5: Competitive",
+        "Bracket 2: Battlecruiser",
+        "Bracket 3: Clash",
+        "Bracket 4: High-power",
+        "Bracket 5: Unlimited",
     ]
     result = []
     for day in days:
         for bracket in brackets:
             if bracket == "None":
                 count = random.randint(20, 50)
-            elif bracket in ("Bracket 2: Core", "Bracket 3: Upgraded"):
+            elif bracket in ("Bracket 2: Battlecruiser", "Bracket 3: Clash"):
                 count = random.randint(10, 30)
             else:
                 count = random.randint(2, 15)

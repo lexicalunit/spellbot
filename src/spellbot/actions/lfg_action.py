@@ -73,7 +73,7 @@ class LookingForGameAction(BaseAction):
         if format is None:
             format = self.channel_data.default_format.value
         if format == GameFormat.CEDH.value:
-            bracket = GameBracket.BRACKET_5.value
+            bracket = GameBracket.NONE.value  # cEDH is its own thing, not a bracket level.
         elif format == GameFormat.PRE_CONS.value:
             bracket = GameBracket.BRACKET_2.value
         elif bracket is None:

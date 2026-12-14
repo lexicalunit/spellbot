@@ -107,7 +107,7 @@
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT\n  $__timeGroupAlias(created_at,1d),\n  COUNT(id) AS \"Bracket 2: Core\"\nFROM games\nWHERE $__timeFilter(created_at)\n  AND started_at is not null\n  AND bracket = 3\nGROUP BY 1\nORDER BY 1;",
+                        "rawSql": "SELECT\n  $__timeGroupAlias(created_at,1d),\n  COUNT(id) AS \"Bracket 2: Battlecruiser\"\nFROM games\nWHERE $__timeFilter(created_at)\n  AND started_at is not null\n  AND bracket = 3\nGROUP BY 1\nORDER BY 1;",
                         "sql": {
                           "columns": [
                             {
@@ -145,7 +145,7 @@
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT\n  $__timeGroupAlias(created_at,1d),\n  COUNT(id) AS \"Bracket 3: Upgraded\"\nFROM games\nWHERE $__timeFilter(created_at)\n  AND started_at is not null\n  AND bracket = 4\nGROUP BY 1\nORDER BY 1;",
+                        "rawSql": "SELECT\n  $__timeGroupAlias(created_at,1d),\n  COUNT(id) AS \"Bracket 3: Clash\"\nFROM games\nWHERE $__timeFilter(created_at)\n  AND started_at is not null\n  AND bracket = 4\nGROUP BY 1\nORDER BY 1;",
                         "sql": {
                           "columns": [
                             {
@@ -183,7 +183,7 @@
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT\n  $__timeGroupAlias(created_at,1d),\n  COUNT(id) AS \"Bracket 4: Optimized\"\nFROM games\nWHERE $__timeFilter(created_at)\n  AND started_at is not null\n  AND bracket = 5\nGROUP BY 1\nORDER BY 1;",
+                        "rawSql": "SELECT\n  $__timeGroupAlias(created_at,1d),\n  COUNT(id) AS \"Bracket 4: High-power\"\nFROM games\nWHERE $__timeFilter(created_at)\n  AND started_at is not null\n  AND bracket = 5\nGROUP BY 1\nORDER BY 1;",
                         "sql": {
                           "columns": [
                             {
@@ -221,7 +221,7 @@
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT\n  $__timeGroupAlias(created_at,1d),\n  COUNT(id) AS \"Bracket 5: Competitive\"\nFROM games\nWHERE $__timeFilter(created_at)\n  AND started_at is not null\n  AND bracket = 6\nGROUP BY 1\nORDER BY 1;",
+                        "rawSql": "SELECT\n  $__timeGroupAlias(created_at,1d),\n  COUNT(id) AS \"Bracket 5: Unlimited\"\nFROM games\nWHERE $__timeFilter(created_at)\n  AND started_at is not null\n  AND bracket = 6\nGROUP BY 1\nORDER BY 1;",
                         "sql": {
                           "columns": [
                             {
@@ -565,7 +565,7 @@
           "description": "",
           "id": 72,
           "links": [],
-          "title": "Bracket 2: Core",
+          "title": "Bracket 2: Battlecruiser",
           "vizConfig": {
             "group": "stat",
             "kind": "VizConfig",
@@ -662,7 +662,7 @@
           "description": "",
           "id": 73,
           "links": [],
-          "title": "Bracket 3: Upgraded",
+          "title": "Bracket 3: Clash",
           "vizConfig": {
             "group": "stat",
             "kind": "VizConfig",
@@ -759,7 +759,7 @@
           "description": "",
           "id": 74,
           "links": [],
-          "title": "Bracket 4: Optimized",
+          "title": "Bracket 4: High-power",
           "vizConfig": {
             "group": "stat",
             "kind": "VizConfig",

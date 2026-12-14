@@ -207,10 +207,13 @@ async def fetch_convoke_link(
     }
     if game_data.bracket != GameBracket.NONE.value:
         payload["bracketLevel"] = f"B{GameBracket(game_data.bracket).level}"
+    # Convoke uses Bracket to indicate "pre-cons" and cEDH:
     if game_data.format == GameFormat.PRE_CONS.value:
-        payload["bracketLevel"] = "PRECON"  # Convoke uses Bracket to indicate "pre-cons"
+        payload["bracketLevel"] = "PRECON"
+    elif game_data.format == GameFormat.CEDH.value:
+        payload["bracketLevel"] = "CEDH"
     if game_data.channel.competitive_mode:
-        # Only sent when the channel opts in. Convoke defaults this to on for B5 games, so
+        # Only sent when the channel opts in. Convoke defaults this to on for cEDH games, so
         # sending `False` for an opted-out channel would suppress that behavior.
         payload["competitiveMode"] = True
     if game_data.war_id:

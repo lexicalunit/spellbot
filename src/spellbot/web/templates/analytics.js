@@ -436,18 +436,18 @@
       const bracketColorMap = {
         None: "#6b7280",
         "Bracket 1: Exhibition": "#22c55e",
-        "Bracket 2: Core": "#eab308",
-        "Bracket 3: Upgraded": "#3b82f6",
-        "Bracket 4: Optimized": "#f97316",
-        "Bracket 5: Competitive": "#ef4444",
+        "Bracket 2: Battlecruiser": "#eab308",
+        "Bracket 3: Clash": "#3b82f6",
+        "Bracket 4: High-power": "#f97316",
+        "Bracket 5: Unlimited": "#ef4444",
       };
       const bracketOrder = [
         "None",
         "Bracket 1: Exhibition",
-        "Bracket 2: Core",
-        "Bracket 3: Upgraded",
-        "Bracket 4: Optimized",
-        "Bracket 5: Competitive",
+        "Bracket 2: Battlecruiser",
+        "Bracket 3: Clash",
+        "Bracket 4: High-power",
+        "Bracket 5: Unlimited",
       ];
       const brackets = bracketOrder.filter((b) => bracketData.some((d) => d.bracket === b));
       const bracketMap = {};

@@ -382,7 +382,7 @@ class TestDashboardCasualVsCedh:
         assert sum(p["count"] for p in result["cedh"]) == 1
         assert result["casual"] == []
 
-    async def test_cedh_by_format_and_bracket(
+    async def test_cedh_by_format(
         self,
         factories: Factories,
         seed: Seed,
@@ -390,8 +390,8 @@ class TestDashboardCasualVsCedh:
         del seed
         guild = factories.guild.create(xid=900112, name="Mixed Server")
         ch = factories.channel.create(xid=910112, name="a", guild=guild)
-        # Three cEDH-qualifying games (format CEDH, format EDH_MAX, bracket 5)
-        # and one casual game on the same non-curated, non-cedh-named server.
+        # Two cEDH-qualifying games (format CEDH, format EDH_MAX) and two casual games,
+        # one of them bracket 5, on the same non-curated, non-cedh-named server.
         factories.game.create(
             guild=guild,
             channel=ch,
@@ -428,8 +428,8 @@ class TestDashboardCasualVsCedh:
             period_all(),
             GuildFilter(mode="include", xid=int(guild.xid)),
         )
-        assert sum(p["count"] for p in result["cedh"]) == 3
-        assert sum(p["count"] for p in result["casual"]) == 1
+        assert sum(p["count"] for p in result["cedh"]) == 2
+        assert sum(p["count"] for p in result["casual"]) == 2
 
     async def test_guild_filter_is_honored(self, seed: Seed) -> None:
         g2 = seed["g2"]
@@ -772,19 +772,19 @@ class TestDashboardBracketAdoption:
         # One row per non-NONE bracket, in bracket order.
         assert [r["bracket"] for r in leaders] == [
             "Bracket 1: Exhibition",
-            "Bracket 2: Core",
-            "Bracket 3: Upgraded",
-            "Bracket 4: Optimized",
-            "Bracket 5: Competitive",
+            "Bracket 2: Battlecruiser",
+            "Bracket 3: Clash",
+            "Bracket 4: High-power",
+            "Bracket 5: Unlimited",
         ]
         # The seed's bracketable bracket-3 game lives on Guild One; bracket 5
         # is on a CEDH-format game which is not bracketable, so it has no
         # qualifying leader.
         by_bracket = {r["bracket"]: r for r in leaders}
-        assert by_bracket["Bracket 3: Upgraded"]["server"] == "Guild One"
-        assert by_bracket["Bracket 3: Upgraded"]["count"] == 1
-        assert by_bracket["Bracket 5: Competitive"]["server"] is None
-        assert by_bracket["Bracket 5: Competitive"]["count"] == 0
+        assert by_bracket["Bracket 3: Clash"]["server"] == "Guild One"
+        assert by_bracket["Bracket 3: Clash"]["count"] == 1
+        assert by_bracket["Bracket 5: Unlimited"]["server"] is None
+        assert by_bracket["Bracket 5: Unlimited"]["count"] == 0
         # Brackets with no games come through as empty placeholders.
         assert by_bracket["Bracket 1: Exhibition"]["server"] is None
         assert by_bracket["Bracket 1: Exhibition"]["count"] == 0
@@ -820,8 +820,8 @@ class TestDashboardBracketAdoption:
         )
         result = await dashboard.dashboard_bracket_adoption(period_all(), all_guilds())
         by_bracket = {r["bracket"]: r for r in result["leaders"]}
-        assert by_bracket["Bracket 4: Optimized"]["server"] == "Alpha Guild"
-        assert by_bracket["Bracket 4: Optimized"]["count"] == 3
+        assert by_bracket["Bracket 4: High-power"]["server"] == "Alpha Guild"
+        assert by_bracket["Bracket 4: High-power"]["count"] == 3
 
     async def test_leaders_tie_breaks_alphabetically(
         self,
@@ -846,8 +846,8 @@ class TestDashboardBracketAdoption:
             )
         result = await dashboard.dashboard_bracket_adoption(period_all(), all_guilds())
         by_bracket = {r["bracket"]: r for r in result["leaders"]}
-        assert by_bracket["Bracket 2: Core"]["server"] == "Alpha Guild"
-        assert by_bracket["Bracket 2: Core"]["count"] == 1
+        assert by_bracket["Bracket 2: Battlecruiser"]["server"] == "Alpha Guild"
+        assert by_bracket["Bracket 2: Battlecruiser"]["count"] == 1
 
     async def test_leaders_honors_guild_filter(self, seed: Seed) -> None:
         g2 = seed["g2"]

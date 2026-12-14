@@ -122,11 +122,11 @@ class TestLookingForGameAction:
         ("format", "bracket", "actual"),
         [
             pytest.param(None, None, GameBracket.NONE.value, id="none"),
-            pytest.param(GameFormat.CEDH.value, None, GameBracket.BRACKET_5.value, id="cedh"),
+            pytest.param(GameFormat.CEDH.value, None, GameBracket.NONE.value, id="cedh"),
             pytest.param(
                 GameFormat.CEDH.value,
                 GameBracket.BRACKET_1.value,
-                GameBracket.BRACKET_5.value,
+                GameBracket.NONE.value,
                 id="cedh-override",
             ),
             pytest.param(
