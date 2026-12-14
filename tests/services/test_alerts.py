@@ -394,6 +394,36 @@ class TestFindMatchingUserXids:
 
         assert set(result) == {wants_format.xid, wants_channel.xid, wants_anything.xid}
 
+    async def test_cedh_games_skip_bracket_filter_only_for_cedh_alerts(
+        self,
+        guild: Guild,
+        factories: Factories,
+    ) -> None:
+        channel = factories.channel.create(guild=guild)
+        cedh_with_brackets = factories.user.create()
+        brackets_only = factories.user.create()
+        cedh = GameFormat.CEDH.value
+        for user, formats in ((cedh_with_brackets, [cedh]), (brackets_only, [])):
+            factories.guild_member.create(guild_xid=guild.xid, user_xid=user.xid)
+            factories.alert.create(
+                guild_xid=guild.xid,
+                user_xid=user.xid,
+                preferences={
+                    "formats": formats,
+                    "brackets": [GameBracket.BRACKET_2.value],
+                    "channels": [],
+                },
+            )
+
+        result = await alerts.find_matching_user_xids(
+            guild_xid=guild.xid,
+            format=cedh,
+            bracket=GameBracket.NONE.value,
+            channel_xid=channel.xid,
+        )
+
+        assert result == [cedh_with_brackets.xid]
+
     async def test_excludes_banned_users(
         self,
         guild: Guild,

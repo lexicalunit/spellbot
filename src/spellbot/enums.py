@@ -181,10 +181,10 @@ class GameBracket(NumberedEnum):
     # DO NOT REORDER -- IT WOULD INVALIDATE EXISTING DATABASE ENTRIES!
     NONE = "None", None
     BRACKET_1 = "Bracket 1: Exhibition", "✧"
-    BRACKET_2 = "Bracket 2: Core", "✦"
-    BRACKET_3 = "Bracket 3: Upgraded", "★"
-    BRACKET_4 = "Bracket 4: Optimized", "✷"
-    BRACKET_5 = "Bracket 5: Competitive", "✺"
+    BRACKET_2 = "Bracket 2: Battlecruiser", "✦"
+    BRACKET_3 = "Bracket 3: Clash", "★"
+    BRACKET_4 = "Bracket 4: High-power", "✷"
+    BRACKET_5 = "Bracket 5: Unlimited", "✺"
 
 
 GAME_BRACKET_ORDER = [

@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 
 # Formats considered "bracketable" for the bracket adoption rate.
-# Precons and cEDH always get a fixed bracket, so they say nothing about adoption.
+# Precons always get a fixed bracket and cEDH never gets one, so they say nothing about adoption.
 BRACKETABLE_FORMATS: frozenset[int] = frozenset(
     game_format.value
     for game_format in (COMMANDER_FORMATS - {GameFormat.PRE_CONS, GameFormat.CEDH})
@@ -367,7 +367,6 @@ async def dashboard_casual_vs_cedh(period: PeriodSpec, opts: GuildFilter) -> dic
     * `Game.guild_xid` is in :data:`CEDH_GUILDS`.
     * The owning guild's name contains "cedh" (case-insensitive).
     * `Game.format` is `GameFormat.CEDH` or `GameFormat.EDH_MAX`.
-    * `Game.bracket` is `GameBracket.BRACKET_5`.
 
     All other started games are classified as **Casual**. The dashboard's
     guild filter is honored, so selecting a single server restricts both
@@ -378,7 +377,6 @@ async def dashboard_casual_vs_cedh(period: PeriodSpec, opts: GuildFilter) -> dic
         func.coalesce(Guild.name, "").ilike("%cedh%"),
         Game.format == GameFormat.CEDH.value,
         Game.format == GameFormat.EDH_MAX.value,
-        Game.bracket == GameBracket.BRACKET_5.value,
     )
     classification = case((is_cedh, "cedh"), else_="casual").label("classification")
 

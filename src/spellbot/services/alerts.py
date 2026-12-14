@@ -13,6 +13,7 @@ from sqlalchemy.sql.expression import cast as sa_cast
 
 from spellbot.data import AlertData
 from spellbot.database import DatabaseSession
+from spellbot.enums import GameFormat
 from spellbot.models import Alert, Game, GameStatus, Guild, GuildMember, Queue, User
 
 if TYPE_CHECKING:
@@ -187,6 +188,21 @@ def matches_or_empty(key: str, value: int) -> Any:
     )
 
 
+def matches_bracket(format: int, bracket: int) -> ColumnElement[bool]:
+    """
+    JSONB predicate: the alert's bracket preference accepts a game of this format and bracket.
+
+    A cEDH game has no bracket level, so an alert that lists cEDH among its formats takes it
+    whatever brackets the alert lists.
+    """
+    if format != GameFormat.CEDH.value:
+        return matches_or_empty("brackets", bracket)
+    return or_(
+        matches_or_empty("brackets", bracket),
+        Alert.preferences["formats"].contains(sa_cast([format], JSONB)),
+    )
+
+
 def subscribable_guild(
     guild_xid: int,
     user_xid: int | QueryableAttribute[int],
@@ -242,7 +258,7 @@ async def find_matching_user_xids(
                 subscribable_guild(guild_xid, Alert.user_xid),
                 User.banned.is_(False),
                 matches_or_empty("formats", format),
-                matches_or_empty("brackets", bracket),
+                matches_bracket(format, bracket),
                 matches_or_empty("channels", channel_xid),
                 not_(Alert.user_xid.in_(pending_queue)),
             ),

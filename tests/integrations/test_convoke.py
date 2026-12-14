@@ -263,11 +263,20 @@ class TestFetchConvokeLink:
         assert str(requests[0].url) == "https://api.convoke.gg/guild-wars/live"
 
     @pytest.mark.asyncio
-    async def test_fetch_convoke_link_with_precons(
+    @pytest.mark.parametrize(
+        ("game_format", "bracket_level"),
+        [
+            pytest.param(GameFormat.PRE_CONS, "PRECON", id="precons"),
+            pytest.param(GameFormat.CEDH, "CEDH", id="cedh"),
+        ],
+    )
+    async def test_fetch_convoke_link_with_bracketless_format(
         self,
         decoy: Decoy,
         stub: Stub,
         monkeypatch: pytest.MonkeyPatch,
+        game_format: GameFormat,
+        bracket_level: str,
     ) -> None:
         mock_client, requests = recording_client(
             httpx.Response(200, json={"url": "https://convoke.gg/game/456"})
@@ -275,7 +284,7 @@ class TestFetchConvokeLink:
 
         game = create_mock_game(
             game_id=99,
-            game_format=GameFormat.PRE_CONS.value,
+            game_format=game_format.value,
             seats=4,
             guild_xid=12345,
             channel_xid=67890,
@@ -292,7 +301,7 @@ class TestFetchConvokeLink:
 
         assert result == {"url": "https://convoke.gg/game/456"}
         payload = json.loads(requests[0].content)
-        assert payload["bracketLevel"] == "PRECON"
+        assert payload["bracketLevel"] == bracket_level
 
     @pytest.mark.asyncio
     async def test_fetch_convoke_link_with_password(

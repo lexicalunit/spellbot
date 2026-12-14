@@ -159,7 +159,7 @@ class TestModelGame:
 
         expected_fields = [
             {"inline": True, "name": "Format", "value": "Commander"},
-            {"inline": True, "name": "Bracket", "value": "✦ 2: Core"},
+            {"inline": True, "name": "Bracket", "value": "✦ 2: Battlecruiser"},
             {"inline": True, "name": "Updated at", "value": "<t:1635638400>"},
         ]
         assert (await game_to_data(game)).to_embed().to_dict() == {

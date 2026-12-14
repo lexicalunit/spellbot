@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+
+- Brackets are renamed Exhibition, Battlecruiser, Clash, High-power, and Unlimited.
+- cEDH is no longer a bracket: cEDH games have no bracket and bracket 5 means Unlimited.
+- Channels defaulting to bracket 5 now default to the cEDH format instead.
+- Alerts for bracket 5 now alert on cEDH games instead.
+- Convoke cEDH games are sent as cEDH instead of bracket 5.
+
 ## [v24.1.8](https://github.com/lexicalunit/spellbot/releases/tag/v24.1.8) - 2026-12-06
 
 ### Fixed
