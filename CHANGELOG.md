@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+
+- Updated dependencies.
+
 ## [v25.0.0](https://github.com/lexicalunit/spellbot/releases/tag/v25.0.0) - 2026-12-14
 
 ### Changed
