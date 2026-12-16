@@ -20,7 +20,7 @@ from . import services
 from .data import GameLinkDetails
 from .database import db_session_manager, initialize_connection
 from .enums import GameService
-from .integrations import convoke, edhlab, girudo, playgroup_live
+from .integrations import convoke, edhlab, edhplay, girudo, playgroup_live
 from .metrics import add_span_request_id, generate_request_id, setup_metrics, tag_span
 from .settings import settings
 
@@ -209,6 +209,8 @@ class SpellBot(AutoShardedBot):
                 return await edhlab.generate_link(game_data)
             case GameService.PLAYGROUP_LIVE.value:
                 return await playgroup_live.generate_link(game_data, original_seats)
+            case GameService.EDHPLAY.value:
+                return await edhplay.generate_link(game_data)
             case _:
                 return GameLinkDetails()
 

@@ -548,7 +548,13 @@ def disable_integrations(monkeypatch: pytest.MonkeyPatch) -> None:
     credentials they need themselves.
     """
     monkeypatch.setattr(runtime_settings, "CASTLOG_ENDPOINT", "")
-    for name in ("CASTLOG_SECRET", "CONVOKE_API_KEY", "EDHLAB_API_KEY", "PLAYGROUP_LIVE_API_KEY"):
+    for name in (
+        "CASTLOG_SECRET",
+        "CONVOKE_API_KEY",
+        "EDHLAB_API_KEY",
+        "EDHPLAY_API_KEY",
+        "PLAYGROUP_LIVE_API_KEY",
+    ):
         monkeypatch.setattr(runtime_settings, name, None)
 
 

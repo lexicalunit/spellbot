@@ -74,6 +74,12 @@ class TestSpellBot:
             ),
             pytest.param(
                 False,
+                GameService.EDHPLAY.value,
+                "edhplay.generate_link",
+                id="edhplay",
+            ),
+            pytest.param(
+                False,
                 GameService.PLAYGROUP_LIVE.value,
                 "playgroup_live.generate_link",
                 id="playgroup-live",

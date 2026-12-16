@@ -43,6 +43,7 @@ class Integration(StrEnum):
     CASTLOG = "Castlog"
     CONVOKE = "Convoke"
     EDHLAB = "EDHLab"
+    EDHPLAY = "EDHPlay"
     GIRUDO = "Girudo"
     PATREON = "Patreon"
     PLAYGROUP_LIVE = "Playgroup Live"

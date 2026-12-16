@@ -75,6 +75,7 @@ locals {
     "Castlog"        = "30m"
     "Convoke"        = "60m"
     "EDHLab"         = "30m"
+    "EDHPlay"        = "30m"
     "Girudo"         = "30m"
     "Patreon"        = "90m"
     "Playgroup Live" = "30m"
