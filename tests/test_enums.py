@@ -26,7 +26,7 @@ def test_game_format_ordering() -> None:
 
 
 def test_game_service_ordering() -> None:
-    hidden = {GameService.PLAYGROUP_LIVE, GameService.TABLE_STREAM}
+    hidden = {GameService.PLAYGROUP_LIVE, GameService.EDHPLAY, GameService.TABLE_STREAM}
     expected = {s for s in GameService if s not in hidden}
     assert expected.issubset(set(GAME_SERVICE_ORDER))
     assert GameService.TABLE_STREAM not in GAME_SERVICE_ORDER
@@ -60,5 +60,23 @@ def test_GAME_SERVICE_ORDER_without_playgroup_api_key(monkeypatch: pytest.Monkey
     reloaded = importlib.reload(enums_module)
     try:
         assert reloaded.GameService.PLAYGROUP_LIVE not in reloaded.GAME_SERVICE_ORDER
+    finally:
+        importlib.reload(enums_module)
+
+
+def test_GAME_SERVICE_ORDER_with_edhplay_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(enums_module.settings, "EDHPLAY_API_KEY", "test-key")
+    reloaded = importlib.reload(enums_module)
+    try:
+        assert reloaded.GameService.EDHPLAY in reloaded.GAME_SERVICE_ORDER
+    finally:
+        importlib.reload(enums_module)
+
+
+def test_GAME_SERVICE_ORDER_without_edhplay_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(enums_module.settings, "EDHPLAY_API_KEY", "")
+    reloaded = importlib.reload(enums_module)
+    try:
+        assert reloaded.GameService.EDHPLAY not in reloaded.GAME_SERVICE_ORDER
     finally:
         importlib.reload(enums_module)

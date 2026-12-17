@@ -101,6 +101,10 @@ class Settings(BaseSettings):
     EDHLAB_ROOT: str = "https://wmlcambifdkwygvwnpas.supabase.co"
     EDHLAB_CREATE: str = ""  # Derived from EDHLAB_ROOT in model_validator
 
+    # EDHPlay
+    EDHPLAY_API_KEY: str | None = None
+    EDHPLAY_CREATE: str = "https://api.edhplay.com/api/v1/partner/rooms"
+
     # Playgroup Live
     PLAYGROUP_LIVE_API_URL: str = "https://playgroup.gg"
     PLAYGROUP_LIVE_API_KEY: str | None = None

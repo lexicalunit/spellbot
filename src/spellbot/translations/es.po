@@ -15,7 +15,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 msgctxt "game.title.ready"
 msgid "**Your game is ready!**"
@@ -204,6 +204,11 @@ msgstr "_Se creará un enlace de %(emoji)s[Girudo](https://www.girudo.com/) cuan
 #, python-format
 msgctxt "service.edhlab"
 msgid "_A %(emoji)s[EDHLAB](https://edhlab.gg/) link will be created when all players have joined._"
+msgstr "_Se creará un enlace de %(emoji)s[EDHLAB](https://edhlab.gg/) cuando se unan todos los jugadores._"
+
+#, fuzzy, python-format
+msgctxt "service.edhplay"
+msgid "_A %(emoji)s[EDHPlay](https://edhplay.com/) link will be created when all players have joined._"
 msgstr "_Se creará un enlace de %(emoji)s[EDHLAB](https://edhlab.gg/) cuando se unan todos los jugadores._"
 
 #, python-format

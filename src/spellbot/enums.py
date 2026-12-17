@@ -75,6 +75,7 @@ class GameService(NumberedEnum):
     GIRUDO = "Girudo", "girudo", "https://www.girudo.com/", 4
     EDHLAB = "EDHLAB", "edhlab", "https://edhlab.gg/", 4
     PLAYGROUP_LIVE = "Playgroup Live", "playgroup_live", "https://playgroup.gg/", 6
+    EDHPLAY = "EDHPlay", "edhplay", "https://edhplay.com/", 6
 
 
 GAME_SERVICE_ORDER = [
@@ -82,6 +83,7 @@ GAME_SERVICE_ORDER = [
     *([GameService.PLAYGROUP_LIVE] if settings.PLAYGROUP_LIVE_API_KEY else []),
     GameService.GIRUDO,
     GameService.EDHLAB,
+    *([GameService.EDHPLAY] if settings.EDHPLAY_API_KEY else []),
     GameService.SPELLTABLE,
     GameService.COCKATRICE,
     GameService.X_MAGE,
