@@ -206,10 +206,10 @@ msgctxt "service.edhlab"
 msgid "_A %(emoji)s[EDHLAB](https://edhlab.gg/) link will be created when all players have joined._"
 msgstr "_Un lien %(emoji)s[EDHLAB](https://edhlab.gg/) sera créé quand tous les joueurs auront rejoint._"
 
-#, fuzzy, python-format
+#, python-format
 msgctxt "service.edhplay"
 msgid "_A %(emoji)s[EDHPlay](https://edhplay.com/) link will be created when all players have joined._"
-msgstr "_Un lien %(emoji)s[EDHLAB](https://edhlab.gg/) sera créé quand tous les joueurs auront rejoint._"
+msgstr "_Un lien %(emoji)s[EDHPlay](https://edhplay.com/) sera créé quand tous les joueurs auront rejoint._"
 
 #, python-format
 msgctxt "service.playgroup_live"

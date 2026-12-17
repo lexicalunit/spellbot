@@ -1,6 +1,6 @@
 # Integrations with external services
 
-At the time of this writing SpellBot can create games on [Convoke][convoke], [Girudo][girudo], [Playgroup Live][playgroup], and [EDHLAB][edhlab]. This document explains how to add support for additional services.
+At the time of this writing SpellBot can create games on [Convoke][convoke], [Girudo][girudo], [Playgroup Live][playgroup], [EDHLAB][edhlab], and [EDHPlay][edhplay]. This document explains how to add support for additional services.
 
 ## Update the GameService enum
 
@@ -13,13 +13,14 @@ class GameService(Enum):
     # DO NOT REORDER -- IT WOULD INVALIDATE EXISTING DATABASE ENTRIES!
     EDHLAB = "EDHLAB", "edhlab", "https://edhlab.gg/", 4
     PLAYGROUP_LIVE = "Playgroup Live", "playgroup_live", "https://playgroup.gg/", 6
+    EDHPLAY = "EDHPlay", "edhplay", "https://edhplay.com/", 6
     # Add your new service here:
     NEW_SERVICE = "Your New Service", "new_service", "https://your-new-service.com/", 6
 ```
 
 The `translation_key` is looked up under `service.<key>` in the translation files (see below). The `fallback_url` is used when SpellBot is unable to create a link for the game. The `max_seats` is the maximum number of players the service can host in a single game.
 
-Then update the `GAME_SERVICE_ORDER` list to include the new service. This list controls the order in which services are presented to the user. Entries may be conditionally included based on configuration (for example, `PLAYGROUP_LIVE` is only listed when `PLAYGROUP_LIVE_API_KEY` is set).
+Then update the `GAME_SERVICE_ORDER` list to include the new service. This list controls the order in which services are presented to the user. Entries may be conditionally included based on configuration (for example, `PLAYGROUP_LIVE` and `EDHPLAY` are only listed when `PLAYGROUP_LIVE_API_KEY` and `EDHPLAY_API_KEY` are set).
 
 ## Add translations for the pending message
 
@@ -85,7 +86,7 @@ async def generate_link(game_data: GameData) -> tuple[str | None, str | None]:
 In `src/spellbot/client.py` there is a `create_game_link()` function. Import your new integration module and add a `case` for it:
 
 ```python
-from .integrations import convoke, edhlab, girudo, new_service, playgroup_live
+from .integrations import convoke, edhlab, edhplay, girudo, new_service, playgroup_live
 
 async def create_game_link(
     self,
@@ -109,9 +110,10 @@ In `src/spellbot/models/game.py` there is a `Game` model which represents games 
 
 ## Update the test suite
 
-Add a `tests/integrations/test_new_service.py` file mirroring the existing ones (`test_convoke.py`, `test_girudo.py`, `test_edhlab.py`, `test_playgroup_live.py`). Please try to maintain the test coverage as best as you can. However, please do not add any tests that require network access. To maintain coverage you can utilize mocks to simulate network requests (preferred) or (if you're lazy like me) add `# pragma: no cover` to skip coverage checks.
+Add a `tests/integrations/test_new_service.py` file mirroring the existing ones (`test_convoke.py`, `test_girudo.py`, `test_edhlab.py`, `test_edhplay.py`, `test_playgroup_live.py`). Please try to maintain the test coverage as best as you can. However, please do not add any tests that require network access. To maintain coverage you can utilize mocks to simulate network requests (preferred) or (if you're lazy like me) add `# pragma: no cover` to skip coverage checks.
 
 [convoke]: https://www.convoke.games/
 [edhlab]: https://edhlab.gg/
+[edhplay]: https://edhplay.com/
 [girudo]: https://www.girudo.com/
 [playgroup]: https://playgroup.gg/

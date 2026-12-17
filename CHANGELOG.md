@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 
 - Support for EDHPlay!
+- Translated the EDHPlay pending message in every language.
+- Listed EDHPlay alongside the other game services in the README, features, and docs site.
 
 ## [v25.0.1](https://github.com/lexicalunit/spellbot/releases/tag/v25.0.1) - 2026-12-15
 

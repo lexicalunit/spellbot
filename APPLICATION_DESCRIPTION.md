@@ -1,6 +1,6 @@
 ## 🎲 **The Discord bot for Webcam Magic**
 
-SpellBot helps you find _Magic: The Gathering_ games on [Convoke][convoke], [Girudo][girudo], [Playgroup Live][playgroup], and [EDHLAB][edhlab]. Just looking to play a game of Commander? Run the command `/lfg` and SpellBot will help you out!
+SpellBot helps you find _Magic: The Gathering_ games on [Convoke][convoke], [Girudo][girudo], [Playgroup Live][playgroup], [EDHLAB][edhlab], and [EDHPlay][edhplay]. Just looking to play a game of Commander? Run the command `/lfg` and SpellBot will help you out!
 
 Visit **[queues.spellbot.io][queues]**, where you can log in with Discord to browse the games currently queuing across every server, filter them down to just the communities you play in, set up notifications so you're pinged when a game you care about is forming, and look back through your own game history and records.
 
@@ -25,6 +25,7 @@ The continued operation of SpellBot is supported by <a href="https://www.playedh
 [convoke]: https://www.convoke.games/
 [discord-invite]: https://discord.gg/HuzTQYpYH4
 [edhlab]: https://edhlab.gg/
+[edhplay]: https://edhplay.com/
 [follow]: https://bsky.app/profile/spellbot.io
 [girudo]: https://www.girudo.com/
 [issues]: https://github.com/lexicalunit/spellbot/issues
