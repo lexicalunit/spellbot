@@ -81,6 +81,9 @@ def format_time_ago(iso_timestamp: str) -> str:
     """Format a timestamp as 'X seconds/minutes ago'."""
     try:
         dt = datetime.fromisoformat(iso_timestamp)
+        # Timestamps are written in UTC with an offset; a naive one can't be compared to now.
+        if dt.tzinfo is None:
+            return "unknown"
         now = datetime.now(tz=UTC)
         delta = now - dt
         seconds = int(delta.total_seconds())
