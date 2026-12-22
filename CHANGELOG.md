@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- Admin dashboard panels run a few at a time, so reloads can't overload the database.
+- Admin dashboard panels are reused for five minutes, and repeat requests share one fetch.
+- Admin dashboard queries that run past the load balancer's timeout are now cancelled.
+- Changing an admin dashboard filter cancels the requests it replaces.
+- New player counts read only the plays in the chosen period instead of every play ever recorded.
+- Daily, weekly, and monthly active players are counted in one query instead of up to four.
+- The admin dashboard's player growth chart reuses the user activity data instead of fetching it.
+
 ## [v25.1.0](https://github.com/lexicalunit/spellbot/releases/tag/v25.1.0) - 2026-12-17
 
 ### Added

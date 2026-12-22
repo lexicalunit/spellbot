@@ -6,9 +6,10 @@ from collections import Counter
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from sqlalchemy import case, distinct, extract, func, or_, select, text
+from sqlalchemy import case, distinct, extract, func, literal, or_, select, text, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.orm import aliased
 from sqlalchemy.pool import NullPool
 
 from spellbot.database import DatabaseSession, any_of
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import InstrumentedAttribute
     from sqlalchemy.sql import ColumnElement
 
-    from spellbot.services.filters import GuildFilter, PeriodSpec
+    from spellbot.services.filters import Bucket, GuildFilter, PeriodSpec
 
 
 # Formats considered "bracketable" for the bracket adoption rate.
@@ -59,14 +60,17 @@ CEDH_GUILDS: frozenset[int] = frozenset(
 )
 
 
-def game_guild_filter(opts: GuildFilter) -> list[ColumnElement[bool]]:
-    """Build a list of SQLAlchemy filter clauses for games.guild_xid."""
+def game_guild_filter(
+    opts: GuildFilter,
+    guild_xid: InstrumentedAttribute[int] = Game.guild_xid,
+) -> list[ColumnElement[bool]]:
+    """Build a list of SQLAlchemy filter clauses for `guild_xid`, by default games.guild_xid."""
     if not opts.applies:
         return []
     assert opts.xid is not None
     if opts.mode == "include":
-        return [Game.guild_xid == opts.xid]
-    return [Game.guild_xid != opts.xid]
+        return [guild_xid == opts.xid]
+    return [guild_xid != opts.xid]
 
 
 def started_game_filters(
@@ -202,6 +206,21 @@ async def dashboard_totals(period: PeriodSpec, opts: GuildFilter) -> dict[str, A
     return {"games": games, "players": players, "servers": servers}
 
 
+async def game_id_bounds(start: datetime) -> tuple[int | None, int]:
+    """
+    Return the lowest id of a game started at or after `start`, and the highest of one before.
+
+    Game ids only grow, so these bound which plays a query about `start` has to read: a game
+    started in the period has an id of at least the first, and an earlier game has an id of
+    at most the second. `plays` has no time of its own, so without them Postgres reads all
+    of it. They hold whatever the guild filter, since they bound every game. The first is
+    `None` when no game started in the period; the second is `0` when none started before.
+    """
+    floor = await DatabaseSession.scalar(select(func.min(Game.id)).where(Game.started_at >= start))
+    ceiling = await DatabaseSession.scalar(select(func.max(Game.id)).where(Game.started_at < start))
+    return floor, ceiling or 0
+
+
 async def new_user_bucket_series(
     period: PeriodSpec,
     opts: GuildFilter,
@@ -213,11 +232,60 @@ async def new_user_bucket_series(
     `Game.started_at` across all their `Play` rows (within the guild
     filter). Bounded periods restrict the result to users whose first
     in-scope play is within the period.
+
+    For a bounded period only the users who played in it are looked at, each checked for an
+    earlier in-scope play, rather than finding every user's first play since the start. The
+    check reads a user's plays in game id order, so it stops at once for anyone who played
+    before, and `game_id_bounds` keeps both reads to the plays they can match.
     """
-    inner_filters: list[ColumnElement[bool]] = [
-        Game.started_at.isnot(None),
-        *game_guild_filter(opts),
-    ]
+    if period.start_dt is None:
+        return await first_play_bucket_series(period.bucket, opts)
+    start = period.start_dt
+    floor, ceiling = await game_id_bounds(start)
+    if floor is None:
+        return []
+    in_period = (
+        select(
+            Play.user_xid.label("user_xid"),
+            func.min(Game.started_at).label("first_started"),
+        )
+        .select_from(Play)
+        .join(Game, Play.game_id == Game.id)
+        .where(*started_game_filters(period, opts), Play.game_id >= floor)
+        .group_by(Play.user_xid)
+        .subquery()
+    )
+    earlier_play = aliased(Play)
+    earlier_game = aliased(Game)
+    played_before = (
+        select(literal(1).label("hit"))
+        .select_from(earlier_play)
+        .join(earlier_game, earlier_play.game_id == earlier_game.id)
+        .where(
+            earlier_play.user_xid == in_period.c.user_xid,
+            earlier_play.game_id <= ceiling,
+            earlier_game.started_at < start,
+            *game_guild_filter(opts, earlier_game.guild_xid),
+        )
+        .limit(1)
+        .lateral()
+    )
+    bucket_col = trunc_date(in_period.c.first_started, period.bucket).label("bucket")
+    rows = (
+        await DatabaseSession.execute(
+            select(bucket_col, func.count(in_period.c.user_xid))
+            .select_from(in_period)
+            .outerjoin(played_before, true())
+            .where(played_before.c.hit.is_(None))
+            .group_by(bucket_col)
+            .order_by(bucket_col),
+        )
+    ).all()
+    return [{"date": iso_str(row[0]), "count": int(row[1])} for row in rows]
+
+
+async def first_play_bucket_series(bucket: Bucket, opts: GuildFilter) -> list[dict[str, Any]]:
+    """Bucketed count of users by their first in-scope play, over all time."""
     first_play = (
         select(
             Play.user_xid.label("user_xid"),
@@ -225,18 +293,14 @@ async def new_user_bucket_series(
         )
         .select_from(Play)
         .join(Game, Play.game_id == Game.id)
-        .where(*inner_filters)
+        .where(Game.started_at.isnot(None), *game_guild_filter(opts))
         .group_by(Play.user_xid)
         .subquery()
     )
-    outer_filters: list[ColumnElement[bool]] = []
-    if period.start_dt is not None:
-        outer_filters.append(first_play.c.first_started >= period.start_dt)
-    bucket_col = trunc_date(first_play.c.first_started, period.bucket).label("bucket")
+    bucket_col = trunc_date(first_play.c.first_started, bucket).label("bucket")
     rows = (
         await DatabaseSession.execute(
             select(bucket_col, func.count(first_play.c.user_xid))
-            .where(*outer_filters)
             .group_by(bucket_col)
             .order_by(bucket_col),
         )
@@ -244,31 +308,55 @@ async def new_user_bucket_series(
     return [{"date": iso_str(row[0]), "count": int(row[1])} for row in rows]
 
 
-async def active_user_bucket_series(
+# The bucket sizes `active_user_series` counts in. A period's display bucket is one of them.
+ACTIVE_BUCKETS: tuple[Bucket, ...] = ("day", "week", "month")
+
+
+async def active_user_series(
     period: PeriodSpec,
-    bucket: str,
     opts: GuildFilter,
-) -> list[dict[str, Any]]:
+) -> dict[Bucket, list[dict[str, Any]]]:
     """
-    Bucketed count of distinct active users.
+    Bucketed counts of distinct active users, by day, week and month.
 
     Activity is defined as having a `Play` row tied to a `Game` whose
     `started_at` falls in the bucket. `COUNT(DISTINCT user_xid)` per bucket
     gives a true per-period active-user count. Honors the guild filter.
+
+    One `GROUPING SETS` query counts all three bucket sizes from a single read of the plays.
     """
     filters = started_game_filters(period, opts)
-    bucket_col = trunc_date(Game.started_at, bucket).label("bucket")
+    if period.start_dt is not None:
+        floor, _ = await game_id_bounds(period.start_dt)
+        if floor is None:
+            return {bucket: [] for bucket in ACTIVE_BUCKETS}
+        filters.append(Play.game_id >= floor)
+    activity = (
+        select(
+            Play.user_xid.label("user_xid"),
+            *(trunc_date(Game.started_at, bucket).label(bucket) for bucket in ACTIVE_BUCKETS),
+        )
+        .select_from(Play)
+        .join(Game, Play.game_id == Game.id)
+        .where(*filters)
+        .subquery()
+    )
+    bucket_cols = [activity.c[bucket] for bucket in ACTIVE_BUCKETS]
     rows = (
         await DatabaseSession.execute(
-            select(bucket_col, func.count(distinct(Play.user_xid)))
-            .select_from(Play)
-            .join(Game, Play.game_id == Game.id)
-            .where(*filters)
-            .group_by(bucket_col)
-            .order_by(bucket_col),
+            select(*bucket_cols, func.count(distinct(activity.c.user_xid))).group_by(
+                func.grouping_sets(*bucket_cols),
+            ),
         )
     ).all()
-    return [{"date": iso_str(row[0]), "count": int(row[1])} for row in rows]
+    # Each row belongs to one grouping set: its bucket size's column is the only one set.
+    series: dict[Bucket, list[dict[str, Any]]] = {bucket: [] for bucket in ACTIVE_BUCKETS}
+    for *dates, count in rows:
+        bucket, date = next((b, d) for b, d in zip(ACTIVE_BUCKETS, dates, strict=True) if d)
+        series[bucket].append({"date": iso_str(date), "count": int(count)})
+    for points in series.values():
+        points.sort(key=lambda point: point["date"])
+    return series
 
 
 async def dashboard_users_activity(period: PeriodSpec, opts: GuildFilter) -> dict[str, Any]:
@@ -288,15 +376,9 @@ async def dashboard_users_activity(period: PeriodSpec, opts: GuildFilter) -> dic
     week / month buckets so the metric cards can average them directly.
     """
     new_users = await new_user_bucket_series(period, opts)
-    dau = await active_user_bucket_series(period, period.bucket, opts)
-
-    # The ratio needs DAU at day granularity even when the chart is bucketed
-    # weekly or monthly; reuse the already-fetched series when possible.
-    dau_daily = (
-        dau if period.bucket == "day" else await active_user_bucket_series(period, "day", opts)
-    )
-    wau = await active_user_bucket_series(period, "week", opts)
-    mau = await active_user_bucket_series(period, "month", opts)
+    active = await active_user_series(period, opts)
+    # The ratio needs DAU at day granularity even when the chart is bucketed weekly or monthly.
+    dau_daily, mau = active["day"], active["month"]
 
     avg_dau = (sum(p["count"] for p in dau_daily) / len(dau_daily)) if dau_daily else 0.0
     avg_mau = (sum(p["count"] for p in mau) / len(mau)) if mau else 0.0
@@ -304,8 +386,8 @@ async def dashboard_users_activity(period: PeriodSpec, opts: GuildFilter) -> dic
 
     return {
         "new_users": new_users,
-        "dau": dau,
-        "wau": wau,
+        "dau": active[period.bucket],
+        "wau": active["week"],
         "mau": mau,
         "dau_mau": dau_mau,
     }

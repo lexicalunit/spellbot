@@ -272,6 +272,128 @@ class TestDashboardUsersActivity:
         assert new_total == 2
 
 
+History = dict[str, Any]
+
+
+@pytest_asyncio.fixture
+async def history(factories: Factories, freezer: FrozenDateTimeFactory) -> History:
+    """
+    Players whose first games fall before and inside the last 30 days, in two guilds.
+
+    The games are made newest first, so their ids run against time: the results must not
+    lean on ids growing with time, only on the bounds `game_id_bounds` finds.
+    """
+    freezer.move_to(NOW)
+    g1 = factories.guild.create(xid=900101, name="Guild One")
+    g2 = factories.guild.create(xid=900102, name="Guild Two")
+    channels = {
+        g1.xid: factories.channel.create(xid=910101, guild=g1),
+        g2.xid: factories.channel.create(xid=910102, guild=g2),
+    }
+    alice, bob, carol, dave, erin = (
+        factories.user.create(xid=800100 + n, name=name)
+        for n, name in enumerate(("alice", "bob", "carol", "dave", "erin"))
+    )
+    plays = [
+        # (user, guild, days ago); `None` days ago means a game that never started.
+        (erin, g1, None),
+        (dave, g1, 5),
+        (bob, g1, 3),
+        (alice, g1, 2),
+        (carol, g2, 1),
+        (alice, g1, 60),
+        (carol, g1, 60),
+        (dave, g2, 60),
+    ]
+    for user, guild, days_ago in plays:
+        started = None if days_ago is None else NOW - timedelta(days=days_ago)
+        game = factories.game.create(
+            guild=guild,
+            channel=channels[guild.xid],
+            started_at=started,
+            created_at=(started or NOW) - timedelta(minutes=10),
+        )
+        factories.play.create(game_id=game.id, user_xid=user.xid, og_guild_xid=guild.xid)
+    return {"g1": g1, "g2": g2}
+
+
+def day_point(day: int, count: int) -> dict[str, Any]:
+    return {"date": f"2024-06-{day:02d}T00:00:00", "count": count}
+
+
+@pytest.mark.asyncio
+class TestNewUserBucketSeries:
+    async def test_counts_only_players_whose_first_game_is_in_the_period(
+        self,
+        history: History,
+    ) -> None:
+        # alice, carol and dave all played 60 days ago; erin's game never started.
+        del history
+        result = await dashboard.new_user_bucket_series(period_30d(), all_guilds())
+        assert result == [day_point(12, 1)]
+
+    async def test_include_guild_counts_a_first_game_there(self, history: History) -> None:
+        # carol played in Guild One before, but her first Guild Two game is in the period.
+        include = GuildFilter(mode="include", xid=int(history["g2"].xid))
+        result = await dashboard.new_user_bucket_series(period_30d(), include)
+        assert result == [day_point(14, 1)]
+
+    async def test_exclude_guild_counts_a_first_game_elsewhere(self, history: History) -> None:
+        # dave played only in Guild Two before; outside it, his first game is in the period.
+        exclude = GuildFilter(mode="exclude", xid=int(history["g2"].xid))
+        result = await dashboard.new_user_bucket_series(period_30d(), exclude)
+        assert result == [day_point(10, 1), day_point(12, 1)]
+
+    async def test_all_time_counts_every_player_once(self, history: History) -> None:
+        del history
+        result = await dashboard.new_user_bucket_series(period_all(), all_guilds())
+        assert result == [
+            {"date": "2024-04-01T00:00:00", "count": 3},
+            {"date": "2024-06-01T00:00:00", "count": 1},
+        ]
+
+    async def test_empty_when_no_game_started_in_the_period(self, factories: Factories) -> None:
+        del factories
+        assert await dashboard.new_user_bucket_series(period_30d(), all_guilds()) == []
+
+    async def test_everyone_is_new_when_no_game_started_before(self, seed: Seed) -> None:
+        del seed
+        result = await dashboard.new_user_bucket_series(period_30d(), all_guilds())
+        assert sum(point["count"] for point in result) == 4
+
+
+@pytest.mark.asyncio
+class TestActiveUserSeries:
+    async def test_counts_each_bucket_size_in_the_period(self, history: History) -> None:
+        del history
+        result = await dashboard.active_user_series(period_30d(), all_guilds())
+        assert result == {
+            "day": [day_point(10, 1), day_point(12, 1), day_point(13, 1), day_point(14, 1)],
+            "week": [day_point(10, 4)],
+            "month": [{"date": "2024-06-01T00:00:00", "count": 4}],
+        }
+
+    async def test_all_time_counts_distinct_players(self, history: History) -> None:
+        del history
+        result = await dashboard.active_user_series(period_all(), all_guilds())
+        assert result["month"] == [
+            {"date": "2024-04-01T00:00:00", "count": 3},
+            {"date": "2024-06-01T00:00:00", "count": 4},
+        ]
+
+    async def test_empty_when_no_game_started_in_the_period(self, factories: Factories) -> None:
+        del factories
+        result = await dashboard.active_user_series(period_30d(), all_guilds())
+        assert result == {"day": [], "week": [], "month": []}
+
+    async def test_users_activity_uses_the_display_bucket(self, history: History) -> None:
+        del history
+        result = await dashboard.dashboard_users_activity(period_180d(), all_guilds())
+        assert result["dau"] == result["wau"]
+        # Days with play have 1, 1, 1, 1 and 3 players, against 3 in April and 4 in June.
+        assert result["dau_mau"] == round(100.0 * (7 / 5) / ((3 + 4) / 2), 1)
+
+
 @pytest.mark.asyncio
 class TestDashboardGames:
     async def test_started_and_expired_series(self, seed: Seed) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import TYPE_CHECKING
@@ -9,11 +10,16 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 import pytest_asyncio
+from aiohttp.test_utils import make_mocked_request
 from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.exc import OperationalError
 
+from spellbot import services
+from spellbot.database import DatabaseSession, db_session_manager
 from spellbot.services import users
 from spellbot.settings import Settings, settings
 from spellbot.web.api import admin_auth
+from spellbot.web.api import dashboard as dashboard_api
 from tests.mocks.decoys import ANY
 from tests.mocks.http import discord_oauth, serve_httpx
 
@@ -21,7 +27,9 @@ if TYPE_CHECKING:
     from aiohttp import web
     from aiohttp.test_utils import TestClient
     from decoy import Decoy
+    from freezegun.api import FrozenDateTimeFactory
 
+    from spellbot.services.filters import GuildFilter, PeriodSpec
     from tests.fixtures import Stub
 
     WebClient = TestClient[web.Request, web.Application]
@@ -70,7 +78,6 @@ JSON_ENDPOINTS: list[tuple[str, set[str]]] = [
     ("/admin/dashboard/totals", {"games", "players", "servers"}),
     ("/admin/dashboard/users-activity", {"new_users", "dau", "wau", "mau", "dau_mau"}),
     ("/admin/dashboard/games", {"started", "expired"}),
-    ("/admin/dashboard/player-growth", {"cumulative_players"}),
     ("/admin/dashboard/casual-vs-cedh", {"casual", "cedh"}),
     ("/admin/dashboard/server-popularity", {"series", "totals"}),
     ("/admin/dashboard/service-popularity", {"series"}),
@@ -511,3 +518,190 @@ class TestDashboardTokens:
         resp = await admin_client.post("/admin/dashboard/tokens", json=["scopes"])
         assert resp.status == 400
         assert await resp.json() == {"error": "Expected a JSON object."}
+
+
+def panel_request(decoy: Decoy, path: str, *, closing: bool = False) -> web.Request:
+    transport = decoy.mock(cls=asyncio.Transport)
+    decoy.when(transport.is_closing()).then_return(closing)
+    return make_mocked_request("GET", path, transport=transport)
+
+
+async def current_statement_timeout() -> str | None:
+    return (await DatabaseSession.execute(text("SHOW statement_timeout"))).scalar()
+
+
+@pytest.mark.asyncio
+class TestDashboardPanelLoading:
+    async def test_repeat_request_is_served_from_cache(
+        self,
+        admin_client: WebClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        periods: list[str] = []
+
+        async def summary(period: PeriodSpec, opts: GuildFilter) -> dict[str, str]:
+            periods.append(period.period)
+            return {"period": period.period}
+
+        monkeypatch.setattr(services.dashboard, "dashboard_summary", summary)
+        for _ in range(2):
+            resp = await admin_client.get("/admin/dashboard/summary?period=7d")
+            assert await resp.json() == {"period": "7d"}
+        await admin_client.get("/admin/dashboard/summary?period=all")
+        assert periods == ["7d", "all"]
+
+    async def test_cached_panel_expires(
+        self,
+        admin_client: WebClient,
+        monkeypatch: pytest.MonkeyPatch,
+        freezer: FrozenDateTimeFactory,
+    ) -> None:
+        calls: list[str] = []
+
+        async def summary(period: PeriodSpec, opts: GuildFilter) -> dict[str, str]:
+            calls.append(period.period)
+            return {}
+
+        monkeypatch.setattr(services.dashboard, "dashboard_summary", summary)
+        await admin_client.get("/admin/dashboard/summary")
+        freezer.tick(dashboard_api.DASHBOARD_PANEL_TTL_S + 1)
+        await admin_client.get("/admin/dashboard/summary")
+        assert len(calls) == 2
+
+    async def test_live_panel_is_not_kept(
+        self,
+        admin_client: WebClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        calls: list[str] = []
+
+        async def queue_depth(period: PeriodSpec, opts: GuildFilter) -> dict[str, str]:
+            calls.append(period.period)
+            return {}
+
+        monkeypatch.setattr(services.dashboard, "dashboard_queue_depth", queue_depth)
+        await admin_client.get("/admin/dashboard/queue-depth")
+        await admin_client.get("/admin/dashboard/queue-depth")
+        assert len(calls) == 2
+
+    async def test_failed_fetch_is_tried_again(
+        self,
+        admin_client: WebClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        calls: list[str] = []
+
+        async def summary(period: PeriodSpec, opts: GuildFilter) -> dict[str, str]:
+            calls.append(period.period)
+            if len(calls) == 1:
+                raise RuntimeError("boom")
+            return {"ok": "yes"}
+
+        monkeypatch.setattr(services.dashboard, "dashboard_summary", summary)
+        assert (await admin_client.get("/admin/dashboard/summary")).status == 500
+        resp = await admin_client.get("/admin/dashboard/summary")
+        assert await resp.json() == {"ok": "yes"}
+        assert len(calls) == 2
+
+    async def test_concurrent_requests_share_one_fetch(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        decoy: Decoy,
+    ) -> None:
+        started, release = asyncio.Event(), asyncio.Event()
+        calls: list[str] = []
+
+        async def queue_depth(period: PeriodSpec, opts: GuildFilter) -> dict[str, str]:
+            calls.append(period.period)
+            started.set()
+            await release.wait()
+            return {"ok": "yes"}
+
+        # A live panel is never kept once done, so only sharing the running fetch saves a call.
+        monkeypatch.setattr(services.dashboard, "dashboard_queue_depth", queue_depth)
+        path = "/admin/dashboard/queue-depth"
+        first = asyncio.create_task(
+            dashboard_api.load_panel(panel_request(decoy, path), "dashboard_queue_depth"),
+        )
+        second = asyncio.create_task(
+            dashboard_api.load_panel(panel_request(decoy, path), "dashboard_queue_depth"),
+        )
+        await started.wait()
+        release.set()
+        assert await asyncio.gather(first, second) == [{"ok": "yes"}, {"ok": "yes"}]
+        assert len(calls) == 1
+
+    async def test_request_waiting_for_a_slot_reuses_the_fetch_it_waited_on(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        decoy: Decoy,
+    ) -> None:
+        calls: list[str] = []
+
+        async def summary(period: PeriodSpec, opts: GuildFilter) -> dict[str, str]:
+            calls.append(period.period)
+            return {"ok": "yes"}
+
+        slots = asyncio.Semaphore(1)
+        monkeypatch.setattr(dashboard_api, "dashboard_slots", slots)
+        monkeypatch.setattr(services.dashboard, "dashboard_summary", summary)
+        path = "/admin/dashboard/summary"
+        async with slots:
+            # Both queue for the one slot before either can look for a fetch to share.
+            first = asyncio.create_task(
+                dashboard_api.load_panel(panel_request(decoy, path), "dashboard_summary"),
+            )
+            second = asyncio.create_task(
+                dashboard_api.load_panel(panel_request(decoy, path), "dashboard_summary"),
+            )
+            await asyncio.sleep(0)
+        assert await asyncio.gather(first, second) == [{"ok": "yes"}, {"ok": "yes"}]
+        assert len(calls) == 1
+
+    async def test_skips_a_request_whose_client_hung_up(
+        self,
+        decoy: Decoy,
+        stub: Stub,
+    ) -> None:
+        summary = stub(services.dashboard, "dashboard_summary")
+        request = panel_request(decoy, "/admin/dashboard/summary", closing=True)
+        resp = await dashboard_api.dashboard_json_endpoint(request, "dashboard_summary")
+        assert resp.status == 499
+        decoy.verify(await summary(ANY, ANY), times=0)
+
+    async def test_panel_statements_have_a_time_limit(
+        self,
+        admin_client: WebClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        async def summary(period: PeriodSpec, opts: GuildFilter) -> dict[str, str | None]:
+            return {"timeout": await current_statement_timeout()}
+
+        monkeypatch.setattr(services.dashboard, "dashboard_summary", summary)
+        resp = await admin_client.get("/admin/dashboard/summary")
+        assert await resp.json() == {"timeout": "50s"}
+        # The pool hands back the connection the panel used last, and it lost the limit.
+        async with db_session_manager():
+            assert await current_statement_timeout() == "0"
+
+    async def test_slow_statement_is_cancelled_and_limit_reset(
+        self,
+        admin_client: WebClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        errors: list[OperationalError] = []
+
+        async def summary(period: PeriodSpec, opts: GuildFilter) -> dict[str, str]:
+            try:
+                await DatabaseSession.execute(text("SELECT pg_sleep(5)"))
+            except OperationalError as ex:
+                errors.append(ex)
+                raise
+            return {}  # pragma: no cover
+
+        monkeypatch.setattr(dashboard_api, "DASHBOARD_STATEMENT_TIMEOUT_MS", 10)
+        monkeypatch.setattr(services.dashboard, "dashboard_summary", summary)
+        assert (await admin_client.get("/admin/dashboard/summary")).status == 500
+        assert "statement timeout" in str(errors[0])
+        async with db_session_manager():
+            assert await current_statement_timeout() == "0"

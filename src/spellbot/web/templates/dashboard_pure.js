@@ -139,6 +139,15 @@ function avgCount(series) {
   return Math.round(total / series.length);
 }
 
+// Turns per-bucket counts into running totals: new players per bucket become total players.
+function cumulativeSeries(series) {
+  var running = 0;
+  return (series || []).map(function (p) {
+    running += p.count;
+    return { date: p.date, count: running };
+  });
+}
+
 // Interpolates between `lo` (default deep indigo) and `hi` (default pink)
 // on a square-root scale so light cells remain visible when the max value
 // dwarfs the rest of the heatmap.
@@ -171,6 +180,7 @@ if (typeof module !== "undefined" && module.exports) {
     qs: qs,
     fmtDuration: fmtDuration,
     avgCount: avgCount,
+    cumulativeSeries: cumulativeSeries,
     heatColor: heatColor,
   };
 }
