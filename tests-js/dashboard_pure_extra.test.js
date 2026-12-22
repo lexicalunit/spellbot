@@ -1,7 +1,16 @@
 import { describe, it, expect } from "vitest";
 import pure from "../src/spellbot/web/templates/dashboard_pure.js";
 
-const { unifyDates, alignSeries, guildParam, qs, fmtDuration, avgCount, heatColor } = pure;
+const {
+  unifyDates,
+  alignSeries,
+  guildParam,
+  qs,
+  fmtDuration,
+  avgCount,
+  cumulativeSeries,
+  heatColor,
+} = pure;
 
 describe("unifyDates", () => {
   it("returns the sorted union of dates across all series", () => {
@@ -130,5 +139,25 @@ describe("heatColor", () => {
   it("honors custom lo/hi rgb triples", () => {
     expect(heatColor(0, 10, [0, 0, 0], [255, 255, 255])).toBe("rgb(0,0,0)");
     expect(heatColor(10, 10, [0, 0, 0], [255, 255, 255])).toBe("rgb(255,255,255)");
+  });
+});
+
+describe("cumulativeSeries", () => {
+  it("returns an empty series for missing or empty input", () => {
+    expect(cumulativeSeries(undefined)).toEqual([]);
+    expect(cumulativeSeries([])).toEqual([]);
+  });
+
+  it("accumulates counts in order and keeps the dates", () => {
+    const series = [
+      { date: "2026-01-01", count: 2 },
+      { date: "2026-02-01", count: 0 },
+      { date: "2026-03-01", count: 5 },
+    ];
+    expect(cumulativeSeries(series)).toEqual([
+      { date: "2026-01-01", count: 2 },
+      { date: "2026-02-01", count: 2 },
+      { date: "2026-03-01", count: 7 },
+    ]);
   });
 });

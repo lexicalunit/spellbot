@@ -45,6 +45,7 @@ from spellbot.services.guilds import guild_cache
 from spellbot.settings import Settings
 from spellbot.settings import settings as runtime_settings
 from spellbot.web import build_web_app
+from spellbot.web.api.dashboard import panel_cache
 from tests.factories import (
     AlertFactory,
     BlockFactory,
@@ -561,6 +562,11 @@ def disable_integrations(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def clear_guild_cache() -> None:
     guild_cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def clear_panel_cache() -> None:
+    panel_cache.clear()
 
 
 @pytest.fixture(autouse=True)

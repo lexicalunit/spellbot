@@ -52,6 +52,8 @@
     charts: {},
     // Bumped on every reload, so responses to an older selection can be dropped.
     generation: 0,
+    // Aborted on every reload, so the server can skip panels nobody is waiting for.
+    loads: new AbortController(),
   };
 
   // Convenience wrapper that binds the current period and clock to the pure
@@ -80,15 +82,20 @@
 
   async function fetchJson(path) {
     const generation = state.generation;
-    const res = await fetch(
-      "/admin/dashboard/" + path + qs(state.period, state.guildMode, state.guildXid),
-      { credentials: "same-origin" },
-    );
-    // The filters changed while this was in flight: never render it over the newer data.
-    if (generation !== state.generation) return SUPERSEDED;
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const data = await res.json();
-    return generation === state.generation ? data : SUPERSEDED;
+    try {
+      const res = await fetch(
+        "/admin/dashboard/" + path + qs(state.period, state.guildMode, state.guildXid),
+        { credentials: "same-origin", signal: state.loads.signal },
+      );
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      // The filters changed while this was in flight: never render it over the newer data.
+      return generation === state.generation ? data : SUPERSEDED;
+    } catch (ex) {
+      // A reload aborts the requests it outdates; that is not a failure to show.
+      if (generation !== state.generation) return SUPERSEDED;
+      throw ex;
+    }
   }
 
   // Build a loader that fetches `path` and renders it, or shows an error in its section(s).
@@ -279,8 +286,10 @@
 
   async function loadPlayerGrowth() {
     try {
-      const d = await fetchJson("player-growth");
-      const series = d.cumulative_players || [];
+      // The running total of `users-activity`'s new players. The server shares one fetch of
+      // that panel between this chart and the game activity chart.
+      const d = await fetchJson("users-activity");
+      const series = cumulativeSeries(d.new_users);
       const rawDates = series.map(function (p) {
         return p.date;
       });
@@ -1426,6 +1435,8 @@
 
   function reloadAll() {
     state.generation += 1;
+    state.loads.abort();
+    state.loads = new AbortController();
     showAllLoading();
     loadTotals();
     loadSummary();

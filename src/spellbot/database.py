@@ -8,7 +8,7 @@ from contextvars import ContextVar, Token
 from typing import TYPE_CHECKING, Any, NoReturn
 from uuid import uuid4
 
-from sqlalchemy import any_, bindparam
+from sqlalchemy import any_, bindparam, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
@@ -222,6 +222,24 @@ async def db_session_manager() -> AsyncGenerator[None]:
         yield
     finally:
         await end_session(token)
+
+
+@asynccontextmanager
+async def statement_timeout(timeout_ms: int) -> AsyncGenerator[None]:
+    """
+    Make Postgres cancel any one statement of the current session that runs past `timeout_ms`.
+
+    `SET LOCAL` would do nothing here, because the engine runs in autocommit mode and so has
+    no transaction block for it to live in. A plain `SET` lasts as long as the connection
+    does, so it is reset before the connection goes back to the pool. The session keeps the
+    same connection for both statements. An error in autocommit mode does not abort the
+    connection, so the reset still runs after a statement is cancelled.
+    """
+    await DatabaseSession.execute(text(f"SET statement_timeout = {int(timeout_ms)}"))
+    try:
+        yield
+    finally:
+        await DatabaseSession.execute(text("RESET statement_timeout"))
 
 
 async def rollback_transaction() -> None:  # pragma: no cover
