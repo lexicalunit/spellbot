@@ -74,6 +74,10 @@ class TestFormatTimeAgo:
         result = format_time_ago("not a valid timestamp")
         assert result == "unknown"
 
+    def test_naive_timestamp(self) -> None:
+        timestamp = (datetime.now(tz=UTC) - timedelta(seconds=30)).replace(tzinfo=None)
+        assert format_time_ago(timestamp.isoformat()) == "unknown"
+
 
 class TestGetLatencyClass:
     @pytest.mark.parametrize(
