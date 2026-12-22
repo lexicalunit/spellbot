@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [v25.1.1](https://github.com/lexicalunit/spellbot/releases/tag/v25.1.1) - 2026-12-22
+
 ### Fixed
 
 - Admin dashboard panels run a few at a time, so reloads can't overload the database.
