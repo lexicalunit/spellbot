@@ -445,6 +445,27 @@
     color: var(--accent);
     text-decoration: none;
   }
+  .button-busy {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .button-busy::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    vertical-align: -0.05rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: button-spin 0.8s linear infinite;
+  }
+  @keyframes button-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   
   .actions {
     display: flex;
@@ -933,6 +954,42 @@
               });
           });
   
+          // Big exports take a while to build, and the browser shows nothing until the download
+          // starts. The server sets this cookie when it does (see `EXPORT_STARTED_COOKIE`).
+          const exportStartedCookie = 'export_started';
+          const exportGiveUpMs = 90 * 1000;
+          document.querySelectorAll('[data-export-busy]').forEach((el) => {
+              const label = el.textContent;
+              let timer = null;
+              const finish = () => {
+                  clearInterval(timer);
+                  timer = null;
+                  Cookies.remove(exportStartedCookie);
+                  el.textContent = label;
+                  el.classList.remove('button-busy');
+                  el.removeAttribute('aria-busy');
+              };
+              el.addEventListener('click', (event) => {
+                  if (timer !== null) {
+                      event.preventDefault();
+                      return;
+                  }
+                  Cookies.remove(exportStartedCookie);
+                  const startedAt = Date.now();
+                  el.textContent = el.dataset.exportBusy;
+                  el.classList.add('button-busy');
+                  el.setAttribute('aria-busy', 'true');
+                  timer = setInterval(() => {
+                      const waited = Date.now() - startedAt;
+                      if (Cookies.get(exportStartedCookie) || waited > exportGiveUpMs) finish();
+                  }, 250);
+              });
+              // Coming back to a page the browser kept in memory, such as after an error.
+              window.addEventListener('pageshow', (event) => {
+                  if (event.persisted && timer !== null) finish();
+              });
+          });
+  
           // Ask before submitting a destructive form. Done here rather than with inline
           // `onsubmit` handlers, which the Content-Security-Policy blocks.
           document.querySelectorAll('form[data-confirm]').forEach((form) => {
@@ -1391,6 +1448,27 @@
     color: var(--accent);
     text-decoration: none;
   }
+  .button-busy {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .button-busy::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    vertical-align: -0.05rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: button-spin 0.8s linear infinite;
+  }
+  @keyframes button-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   
   .actions {
     display: flex;
@@ -1812,6 +1890,42 @@
                       el.textContent = orig;
                       el.classList.remove('copied');
                   }, 1200);
+              });
+          });
+  
+          // Big exports take a while to build, and the browser shows nothing until the download
+          // starts. The server sets this cookie when it does (see `EXPORT_STARTED_COOKIE`).
+          const exportStartedCookie = 'export_started';
+          const exportGiveUpMs = 90 * 1000;
+          document.querySelectorAll('[data-export-busy]').forEach((el) => {
+              const label = el.textContent;
+              let timer = null;
+              const finish = () => {
+                  clearInterval(timer);
+                  timer = null;
+                  Cookies.remove(exportStartedCookie);
+                  el.textContent = label;
+                  el.classList.remove('button-busy');
+                  el.removeAttribute('aria-busy');
+              };
+              el.addEventListener('click', (event) => {
+                  if (timer !== null) {
+                      event.preventDefault();
+                      return;
+                  }
+                  Cookies.remove(exportStartedCookie);
+                  const startedAt = Date.now();
+                  el.textContent = el.dataset.exportBusy;
+                  el.classList.add('button-busy');
+                  el.setAttribute('aria-busy', 'true');
+                  timer = setInterval(() => {
+                      const waited = Date.now() - startedAt;
+                      if (Cookies.get(exportStartedCookie) || waited > exportGiveUpMs) finish();
+                  }, 250);
+              });
+              // Coming back to a page the browser kept in memory, such as after an error.
+              window.addEventListener('pageshow', (event) => {
+                  if (event.persisted && timer !== null) finish();
               });
           });
   
@@ -2273,6 +2387,27 @@
     color: var(--accent);
     text-decoration: none;
   }
+  .button-busy {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .button-busy::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    vertical-align: -0.05rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: button-spin 0.8s linear infinite;
+  }
+  @keyframes button-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   
   .actions {
     display: flex;
@@ -2781,7 +2916,7 @@
   
           
           <div class="actions">
-              <a href="/g/201/c/301/export.csv" class="button">Export all (CSV)</a>
+              <a href="/g/201/c/301/export.csv" class="button" data-export-busy="Preparing export…" aria-live="polite">Export all (CSV)</a>
               
               
           </div>
@@ -2899,6 +3034,42 @@
                       el.textContent = orig;
                       el.classList.remove('copied');
                   }, 1200);
+              });
+          });
+  
+          // Big exports take a while to build, and the browser shows nothing until the download
+          // starts. The server sets this cookie when it does (see `EXPORT_STARTED_COOKIE`).
+          const exportStartedCookie = 'export_started';
+          const exportGiveUpMs = 90 * 1000;
+          document.querySelectorAll('[data-export-busy]').forEach((el) => {
+              const label = el.textContent;
+              let timer = null;
+              const finish = () => {
+                  clearInterval(timer);
+                  timer = null;
+                  Cookies.remove(exportStartedCookie);
+                  el.textContent = label;
+                  el.classList.remove('button-busy');
+                  el.removeAttribute('aria-busy');
+              };
+              el.addEventListener('click', (event) => {
+                  if (timer !== null) {
+                      event.preventDefault();
+                      return;
+                  }
+                  Cookies.remove(exportStartedCookie);
+                  const startedAt = Date.now();
+                  el.textContent = el.dataset.exportBusy;
+                  el.classList.add('button-busy');
+                  el.setAttribute('aria-busy', 'true');
+                  timer = setInterval(() => {
+                      const waited = Date.now() - startedAt;
+                      if (Cookies.get(exportStartedCookie) || waited > exportGiveUpMs) finish();
+                  }, 250);
+              });
+              // Coming back to a page the browser kept in memory, such as after an error.
+              window.addEventListener('pageshow', (event) => {
+                  if (event.persisted && timer !== null) finish();
               });
           });
   
@@ -3360,6 +3531,27 @@
     color: var(--accent);
     text-decoration: none;
   }
+  .button-busy {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .button-busy::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    vertical-align: -0.05rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: button-spin 0.8s linear infinite;
+  }
+  @keyframes button-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   
   .actions {
     display: flex;
@@ -3725,7 +3917,7 @@
   
           
           <div class="actions">
-              <a href="/g/201/c/101/export.csv" class="button">Export all (CSV)</a>
+              <a href="/g/201/c/101/export.csv" class="button" data-export-busy="Preparing export…" aria-live="polite">Export all (CSV)</a>
               
               
           </div>
@@ -3843,6 +4035,42 @@
                       el.textContent = orig;
                       el.classList.remove('copied');
                   }, 1200);
+              });
+          });
+  
+          // Big exports take a while to build, and the browser shows nothing until the download
+          // starts. The server sets this cookie when it does (see `EXPORT_STARTED_COOKIE`).
+          const exportStartedCookie = 'export_started';
+          const exportGiveUpMs = 90 * 1000;
+          document.querySelectorAll('[data-export-busy]').forEach((el) => {
+              const label = el.textContent;
+              let timer = null;
+              const finish = () => {
+                  clearInterval(timer);
+                  timer = null;
+                  Cookies.remove(exportStartedCookie);
+                  el.textContent = label;
+                  el.classList.remove('button-busy');
+                  el.removeAttribute('aria-busy');
+              };
+              el.addEventListener('click', (event) => {
+                  if (timer !== null) {
+                      event.preventDefault();
+                      return;
+                  }
+                  Cookies.remove(exportStartedCookie);
+                  const startedAt = Date.now();
+                  el.textContent = el.dataset.exportBusy;
+                  el.classList.add('button-busy');
+                  el.setAttribute('aria-busy', 'true');
+                  timer = setInterval(() => {
+                      const waited = Date.now() - startedAt;
+                      if (Cookies.get(exportStartedCookie) || waited > exportGiveUpMs) finish();
+                  }, 250);
+              });
+              // Coming back to a page the browser kept in memory, such as after an error.
+              window.addEventListener('pageshow', (event) => {
+                  if (event.persisted && timer !== null) finish();
               });
           });
   
@@ -4304,6 +4532,27 @@
     color: var(--accent);
     text-decoration: none;
   }
+  .button-busy {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .button-busy::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    vertical-align: -0.05rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: button-spin 0.8s linear infinite;
+  }
+  @keyframes button-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   
   .actions {
     display: flex;
@@ -4812,7 +5061,7 @@
   
           
           <div class="actions">
-              <a href="/g/201/c/301/export.csv" class="button">Export all (CSV)</a>
+              <a href="/g/201/c/301/export.csv" class="button" data-export-busy="Preparing export…" aria-live="polite">Export all (CSV)</a>
               
               
           </div>
@@ -4930,6 +5179,42 @@
                       el.textContent = orig;
                       el.classList.remove('copied');
                   }, 1200);
+              });
+          });
+  
+          // Big exports take a while to build, and the browser shows nothing until the download
+          // starts. The server sets this cookie when it does (see `EXPORT_STARTED_COOKIE`).
+          const exportStartedCookie = 'export_started';
+          const exportGiveUpMs = 90 * 1000;
+          document.querySelectorAll('[data-export-busy]').forEach((el) => {
+              const label = el.textContent;
+              let timer = null;
+              const finish = () => {
+                  clearInterval(timer);
+                  timer = null;
+                  Cookies.remove(exportStartedCookie);
+                  el.textContent = label;
+                  el.classList.remove('button-busy');
+                  el.removeAttribute('aria-busy');
+              };
+              el.addEventListener('click', (event) => {
+                  if (timer !== null) {
+                      event.preventDefault();
+                      return;
+                  }
+                  Cookies.remove(exportStartedCookie);
+                  const startedAt = Date.now();
+                  el.textContent = el.dataset.exportBusy;
+                  el.classList.add('button-busy');
+                  el.setAttribute('aria-busy', 'true');
+                  timer = setInterval(() => {
+                      const waited = Date.now() - startedAt;
+                      if (Cookies.get(exportStartedCookie) || waited > exportGiveUpMs) finish();
+                  }, 250);
+              });
+              // Coming back to a page the browser kept in memory, such as after an error.
+              window.addEventListener('pageshow', (event) => {
+                  if (event.persisted && timer !== null) finish();
               });
           });
   
@@ -5391,6 +5676,27 @@
     color: var(--accent);
     text-decoration: none;
   }
+  .button-busy {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .button-busy::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    vertical-align: -0.05rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: button-spin 0.8s linear infinite;
+  }
+  @keyframes button-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   
   .actions {
     display: flex;
@@ -5899,7 +6205,7 @@
   
           
           <div class="actions">
-              <a href="/g/201/c/301/export.csv" class="button">Export all (CSV)</a>
+              <a href="/g/201/c/301/export.csv" class="button" data-export-busy="Preparing export…" aria-live="polite">Export all (CSV)</a>
               
               
           </div>
@@ -6017,6 +6323,42 @@
                       el.textContent = orig;
                       el.classList.remove('copied');
                   }, 1200);
+              });
+          });
+  
+          // Big exports take a while to build, and the browser shows nothing until the download
+          // starts. The server sets this cookie when it does (see `EXPORT_STARTED_COOKIE`).
+          const exportStartedCookie = 'export_started';
+          const exportGiveUpMs = 90 * 1000;
+          document.querySelectorAll('[data-export-busy]').forEach((el) => {
+              const label = el.textContent;
+              let timer = null;
+              const finish = () => {
+                  clearInterval(timer);
+                  timer = null;
+                  Cookies.remove(exportStartedCookie);
+                  el.textContent = label;
+                  el.classList.remove('button-busy');
+                  el.removeAttribute('aria-busy');
+              };
+              el.addEventListener('click', (event) => {
+                  if (timer !== null) {
+                      event.preventDefault();
+                      return;
+                  }
+                  Cookies.remove(exportStartedCookie);
+                  const startedAt = Date.now();
+                  el.textContent = el.dataset.exportBusy;
+                  el.classList.add('button-busy');
+                  el.setAttribute('aria-busy', 'true');
+                  timer = setInterval(() => {
+                      const waited = Date.now() - startedAt;
+                      if (Cookies.get(exportStartedCookie) || waited > exportGiveUpMs) finish();
+                  }, 250);
+              });
+              // Coming back to a page the browser kept in memory, such as after an error.
+              window.addEventListener('pageshow', (event) => {
+                  if (event.persisted && timer !== null) finish();
               });
           });
   
@@ -6478,6 +6820,27 @@
     color: var(--accent);
     text-decoration: none;
   }
+  .button-busy {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .button-busy::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    vertical-align: -0.05rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: button-spin 0.8s linear infinite;
+  }
+  @keyframes button-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   
   .actions {
     display: flex;
@@ -6995,7 +7358,7 @@
   
           
           <div class="actions">
-              <a href="/u/101/export.csv" class="button">Export all (CSV)</a>
+              <a href="/u/101/export.csv" class="button" data-export-busy="Preparing export…" aria-live="polite">Export all (CSV)</a>
               
               
           </div>
@@ -7113,6 +7476,42 @@
                       el.textContent = orig;
                       el.classList.remove('copied');
                   }, 1200);
+              });
+          });
+  
+          // Big exports take a while to build, and the browser shows nothing until the download
+          // starts. The server sets this cookie when it does (see `EXPORT_STARTED_COOKIE`).
+          const exportStartedCookie = 'export_started';
+          const exportGiveUpMs = 90 * 1000;
+          document.querySelectorAll('[data-export-busy]').forEach((el) => {
+              const label = el.textContent;
+              let timer = null;
+              const finish = () => {
+                  clearInterval(timer);
+                  timer = null;
+                  Cookies.remove(exportStartedCookie);
+                  el.textContent = label;
+                  el.classList.remove('button-busy');
+                  el.removeAttribute('aria-busy');
+              };
+              el.addEventListener('click', (event) => {
+                  if (timer !== null) {
+                      event.preventDefault();
+                      return;
+                  }
+                  Cookies.remove(exportStartedCookie);
+                  const startedAt = Date.now();
+                  el.textContent = el.dataset.exportBusy;
+                  el.classList.add('button-busy');
+                  el.setAttribute('aria-busy', 'true');
+                  timer = setInterval(() => {
+                      const waited = Date.now() - startedAt;
+                      if (Cookies.get(exportStartedCookie) || waited > exportGiveUpMs) finish();
+                  }, 250);
+              });
+              // Coming back to a page the browser kept in memory, such as after an error.
+              window.addEventListener('pageshow', (event) => {
+                  if (event.persisted && timer !== null) finish();
               });
           });
   
@@ -7574,6 +7973,27 @@
     color: var(--accent);
     text-decoration: none;
   }
+  .button-busy {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .button-busy::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    vertical-align: -0.05rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: button-spin 0.8s linear infinite;
+  }
+  @keyframes button-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   
   .actions {
     display: flex;
@@ -7946,7 +8366,7 @@
   
           
           <div class="actions">
-              <a href="/u/101/export.csv" class="button">Export all (CSV)</a>
+              <a href="/u/101/export.csv" class="button" data-export-busy="Preparing export…" aria-live="polite">Export all (CSV)</a>
               
               
           </div>
@@ -8064,6 +8484,42 @@
                       el.textContent = orig;
                       el.classList.remove('copied');
                   }, 1200);
+              });
+          });
+  
+          // Big exports take a while to build, and the browser shows nothing until the download
+          // starts. The server sets this cookie when it does (see `EXPORT_STARTED_COOKIE`).
+          const exportStartedCookie = 'export_started';
+          const exportGiveUpMs = 90 * 1000;
+          document.querySelectorAll('[data-export-busy]').forEach((el) => {
+              const label = el.textContent;
+              let timer = null;
+              const finish = () => {
+                  clearInterval(timer);
+                  timer = null;
+                  Cookies.remove(exportStartedCookie);
+                  el.textContent = label;
+                  el.classList.remove('button-busy');
+                  el.removeAttribute('aria-busy');
+              };
+              el.addEventListener('click', (event) => {
+                  if (timer !== null) {
+                      event.preventDefault();
+                      return;
+                  }
+                  Cookies.remove(exportStartedCookie);
+                  const startedAt = Date.now();
+                  el.textContent = el.dataset.exportBusy;
+                  el.classList.add('button-busy');
+                  el.setAttribute('aria-busy', 'true');
+                  timer = setInterval(() => {
+                      const waited = Date.now() - startedAt;
+                      if (Cookies.get(exportStartedCookie) || waited > exportGiveUpMs) finish();
+                  }, 250);
+              });
+              // Coming back to a page the browser kept in memory, such as after an error.
+              window.addEventListener('pageshow', (event) => {
+                  if (event.persisted && timer !== null) finish();
               });
           });
   
@@ -8524,6 +8980,27 @@
   a.button:hover {
     color: var(--accent);
     text-decoration: none;
+  }
+  .button-busy {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .button-busy::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    vertical-align: -0.05rem;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: button-spin 0.8s linear infinite;
+  }
+  @keyframes button-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
   
   .actions {
@@ -9042,7 +9519,7 @@
   
           
           <div class="actions">
-              <a href="/u/101/export.csv" class="button">Export all (CSV)</a>
+              <a href="/u/101/export.csv" class="button" data-export-busy="Preparing export…" aria-live="polite">Export all (CSV)</a>
               
               
           </div>
@@ -9160,6 +9637,42 @@
                       el.textContent = orig;
                       el.classList.remove('copied');
                   }, 1200);
+              });
+          });
+  
+          // Big exports take a while to build, and the browser shows nothing until the download
+          // starts. The server sets this cookie when it does (see `EXPORT_STARTED_COOKIE`).
+          const exportStartedCookie = 'export_started';
+          const exportGiveUpMs = 90 * 1000;
+          document.querySelectorAll('[data-export-busy]').forEach((el) => {
+              const label = el.textContent;
+              let timer = null;
+              const finish = () => {
+                  clearInterval(timer);
+                  timer = null;
+                  Cookies.remove(exportStartedCookie);
+                  el.textContent = label;
+                  el.classList.remove('button-busy');
+                  el.removeAttribute('aria-busy');
+              };
+              el.addEventListener('click', (event) => {
+                  if (timer !== null) {
+                      event.preventDefault();
+                      return;
+                  }
+                  Cookies.remove(exportStartedCookie);
+                  const startedAt = Date.now();
+                  el.textContent = el.dataset.exportBusy;
+                  el.classList.add('button-busy');
+                  el.setAttribute('aria-busy', 'true');
+                  timer = setInterval(() => {
+                      const waited = Date.now() - startedAt;
+                      if (Cookies.get(exportStartedCookie) || waited > exportGiveUpMs) finish();
+                  }, 250);
+              });
+              // Coming back to a page the browser kept in memory, such as after an error.
+              window.addEventListener('pageshow', (event) => {
+                  if (event.persisted && timer !== null) finish();
               });
           });
   

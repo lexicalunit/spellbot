@@ -1306,6 +1306,19 @@ class TestRecordLoadLimits:
         assert [row[-1] for row in rows[1:]] == ["101", "102", "103"]
         assert lines_sent == [1, 2, 1]  # the header, a full chunk, and the rest
 
+    async def test_export_tells_the_page_when_it_starts(
+        self,
+        client: ClientSession,
+        factories: Factories,
+    ) -> None:
+        user = factories.user.create(xid=101, name="user")
+        resp = await client.get(f"/u/{user.xid}/export.csv")
+        cookie = resp.cookies[record.EXPORT_STARTED_COOKIE]
+        assert cookie.value == "1"
+        assert not cookie["httponly"]  # the page's script reads it
+        page = await (await client.get(f"/u/{user.xid}")).text()
+        assert f"exportStartedCookie = '{record.EXPORT_STARTED_COOKIE}'" in page
+
     async def test_export_frees_its_slot(
         self,
         client: ClientSession,

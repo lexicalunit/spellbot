@@ -754,6 +754,10 @@ msgctxt "web.common.export_csv"
 msgid "Export all (CSV)"
 msgstr "Vie kaikki (CSV)"
 
+msgctxt "web.common.export_preparing"
+msgid "Preparing export…"
+msgstr "Valmistellaan vientiä…"
+
 msgctxt "web.common.prev_page"
 msgid "Previous page"
 msgstr "Edellinen sivu"

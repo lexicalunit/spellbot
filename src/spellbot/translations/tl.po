@@ -752,6 +752,10 @@ msgctxt "web.common.export_csv"
 msgid "Export all (CSV)"
 msgstr "I-export lahat (CSV)"
 
+msgctxt "web.common.export_preparing"
+msgid "Preparing export…"
+msgstr "Inihahanda ang export…"
+
 msgctxt "web.common.prev_page"
 msgid "Previous page"
 msgstr "Nakaraang pahina"

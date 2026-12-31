@@ -759,6 +759,10 @@ msgctxt "web.common.export_csv"
 msgid "Export all (CSV)"
 msgstr "Esporta tutto (CSV)"
 
+msgctxt "web.common.export_preparing"
+msgid "Preparing export…"
+msgstr "Preparazione dell'esportazione…"
+
 msgctxt "web.common.prev_page"
 msgid "Previous page"
 msgstr "Pagina precedente"

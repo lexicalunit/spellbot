@@ -30,7 +30,7 @@
 
         {% if prev_page or next_page or export_url %}
         <div class="actions">
-            {% if export_url %}<a href="{{ export_url }}" class="button">{{ t("web.common.export_csv") }}</a>{% endif %}
+            {% if export_url %}<a href="{{ export_url }}" class="button" data-export-busy="{{ t("web.common.export_preparing") }}" aria-live="polite">{{ t("web.common.export_csv") }}</a>{% endif %}
             {% if has_prev %}<a href="{{ prev_page }}" class="button">{{ t("web.common.prev_page") }}</a>{% endif %}
             {% if has_next %}<a href="{{ next_page }}" class="button">{{ t("web.common.next_page") }}</a>{% endif %}
         </div>
@@ -148,6 +148,42 @@
                     el.textContent = orig;
                     el.classList.remove('copied');
                 }, 1200);
+            });
+        });
+
+        // Big exports take a while to build, and the browser shows nothing until the download
+        // starts. The server sets this cookie when it does (see `EXPORT_STARTED_COOKIE`).
+        const exportStartedCookie = 'export_started';
+        const exportGiveUpMs = 90 * 1000;
+        document.querySelectorAll('[data-export-busy]').forEach((el) => {
+            const label = el.textContent;
+            let timer = null;
+            const finish = () => {
+                clearInterval(timer);
+                timer = null;
+                Cookies.remove(exportStartedCookie);
+                el.textContent = label;
+                el.classList.remove('button-busy');
+                el.removeAttribute('aria-busy');
+            };
+            el.addEventListener('click', (event) => {
+                if (timer !== null) {
+                    event.preventDefault();
+                    return;
+                }
+                Cookies.remove(exportStartedCookie);
+                const startedAt = Date.now();
+                el.textContent = el.dataset.exportBusy;
+                el.classList.add('button-busy');
+                el.setAttribute('aria-busy', 'true');
+                timer = setInterval(() => {
+                    const waited = Date.now() - startedAt;
+                    if (Cookies.get(exportStartedCookie) || waited > exportGiveUpMs) finish();
+                }, 250);
+            });
+            // Coming back to a page the browser kept in memory, such as after an error.
+            window.addEventListener('pageshow', (event) => {
+                if (event.persisted && timer !== null) finish();
             });
         });
 

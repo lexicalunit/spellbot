@@ -78,6 +78,11 @@ CHANNEL_EXPORT_SLOT_TTL_S = 120
 # the event loop, which aiohttp doesn't do for a line at a time.
 EXPORT_CHUNK_LINES = 1000
 
+# Set when an export starts downloading, so the page's export button knows to stop showing
+# that it's being prepared. Must match the name in `record_base.html.j2`.
+EXPORT_STARTED_COOKIE = "export_started"
+EXPORT_STARTED_COOKIE_MAX_AGE_S = 60
+
 # Real UTC offsets run from -14 to +12 hours; a `timezone_offset` cookie past a day is junk.
 MAX_TZ_OFFSET_M = 24 * 60
 
@@ -1162,6 +1167,12 @@ async def export_impl(request: web.Request, kind: RecordKind) -> web.StreamRespo
             "Content-Type": "text/csv; charset=utf-8",
             "Content-Disposition": f'attachment; filename="{filename}"',
         },
+    )
+    response.set_cookie(
+        EXPORT_STARTED_COOKIE,
+        "1",
+        max_age=EXPORT_STARTED_COOKIE_MAX_AGE_S,
+        samesite="Lax",
     )
     response.enable_compression(force=web.ContentCoding.gzip)
     response.enable_chunked_encoding()
