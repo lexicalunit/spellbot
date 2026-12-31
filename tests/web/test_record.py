@@ -20,6 +20,7 @@ from spellbot.web import tools
 from spellbot.web.api import record, viewer_auth
 from tests.mocks import decoys
 from tests.mocks.decoys import ANY
+from tests.mocks.redis import FakeRedis, serve_redis
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -1168,8 +1169,57 @@ def over_limit(calls: list[tuple[str | None, int]]) -> Callable[..., Awaitable[b
     return check
 
 
+def export_request(path: str, headers: dict[str, str]) -> web.Request:
+    return make_mocked_request("GET", path, headers={"Host": "spellbot.test", **headers})
+
+
+class TestCameFromOurSite:
+    @pytest.mark.parametrize(
+        ("headers", "expected"),
+        [
+            pytest.param({"Sec-Fetch-Site": "same-origin"}, True, id="our-link"),
+            pytest.param({"Sec-Fetch-Site": "none"}, False, id="typed-or-bookmarked"),
+            pytest.param({"Sec-Fetch-Site": "cross-site"}, False, id="another-site"),
+            pytest.param(
+                {"Sec-Fetch-Site": "none", "Referer": "https://spellbot.test/u/1"},
+                False,
+                id="fetch-site-beats-referer",
+            ),
+            pytest.param({"Referer": "https://spellbot.test/u/1?page=2"}, True, id="old-browser"),
+            pytest.param({"Referer": "https://spellbot.test"}, False, id="bare-origin"),
+            pytest.param({"Referer": "https://spellbot.test/u/2"}, False, id="another-page"),
+            pytest.param({"Referer": "https://evil.test/u/1"}, False, id="another-host"),
+            pytest.param({"Referer": "https://[bad"}, False, id="malformed"),
+            pytest.param({}, False, id="neither"),
+        ],
+    )
+    def test_headers(self, headers: dict[str, str], expected: bool) -> None:
+        request = export_request("/u/1/export.csv?sort=id", headers)
+        assert record.came_from_our_site(request) is expected
+
+
 @pytest.mark.asyncio
 class TestRecordLoadLimits:
+    @pytest.mark.parametrize(
+        ("path", "page"),
+        [
+            ("/u/101/export.csv", "/u/101"),
+            ("/g/201/c/301/export.csv?dir=asc&sort=id", "/g/201/c/301?dir=asc&sort=id"),
+        ],
+    )
+    async def test_exports_from_elsewhere_go_to_the_record_page(
+        self,
+        client: ClientSession,
+        monkeypatch: pytest.MonkeyPatch,
+        path: str,
+        page: str,
+    ) -> None:
+        refuse = decoys.async_raising(AssertionError("export was fetched"))
+        monkeypatch.setattr(record, "fetch_export", refuse)
+        resp = await client.get(path, headers={"Sec-Fetch-Site": "none"}, allow_redirects=False)
+        assert resp.status == 302
+        assert resp.headers["Location"] == page
+
     @pytest.mark.parametrize("path", ["/u/101", "/g/201/c/301"])
     async def test_record_pages_are_rate_limited_per_ip(
         self,
@@ -1208,6 +1258,53 @@ class TestRecordLoadLimits:
         resp = await client.get(f"/u/{user.xid}/export.csv")
         assert resp.status == 503
         assert resp.headers["Retry-After"] == str(record.EXPORT_BUSY_RETRY_AFTER_S)
+
+    async def test_channel_export_turned_away_when_all_shared_slots_are_busy(
+        self,
+        client: ClientSession,
+        factories: Factories,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        player_xid = linked_game(factories, player_xid=101, show_links=True)
+        busy = {f"slot:channel_export:{n}": "other" for n in range(record.CHANNEL_EXPORT_SLOTS)}
+        serve_redis(monkeypatch, FakeRedis(data=busy))
+        resp = await client.get("/g/201/c/301/export.csv")
+        assert resp.status == 503
+        assert resp.headers["Retry-After"] == str(record.EXPORT_BUSY_RETRY_AFTER_S)
+        # User exports are small, so they don't need a shared slot.
+        assert len(await export_rows(client, f"/u/{player_xid}/export.csv")) == 2
+
+    async def test_export_is_sent_in_chunks(
+        self,
+        client: ClientSession,
+        factories: Factories,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        guild = factories.guild.create(xid=201, name="guild")
+        channel = factories.channel.create(xid=301, name="channel", guild=guild)
+        game = factories.game.create(
+            seats=3,
+            status=GameStatus.STARTED.value,
+            guild=guild,
+            channel=channel,
+        )
+        factories.post.create(guild=guild, channel=channel, game=game, message_xid=901)
+        for xid in (101, 102, 103):
+            factories.user.create(xid=xid, name=f"player{xid}")
+            factories.play.create(game_id=game.id, user_xid=xid)
+
+        lines_sent: list[int] = []
+        write = web.StreamResponse.write
+
+        async def recording_write(self: web.StreamResponse, data: bytes) -> None:
+            lines_sent.append(data.count(b"\n"))
+            await write(self, data)
+
+        monkeypatch.setattr(web.StreamResponse, "write", recording_write)
+        monkeypatch.setattr(record, "EXPORT_CHUNK_LINES", 2)
+        rows = await export_rows(client, "/g/201/c/301/export.csv")
+        assert [row[-1] for row in rows[1:]] == ["101", "102", "103"]
+        assert lines_sent == [1, 2, 1]  # the header, a full chunk, and the rest
 
     async def test_export_frees_its_slot(
         self,

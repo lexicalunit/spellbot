@@ -14,6 +14,7 @@ from spellbot.models import Game, User
 from spellbot.redis_client import close_redis
 from spellbot.settings import settings
 from spellbot.web.tools import (
+    FREE_SLOT_SCRIPT,
     MAX_PAGE,
     RATE_LIMIT,
     RATE_LIMIT_SCRIPT,
@@ -24,6 +25,7 @@ from spellbot.web.tools import (
     parse_page,
     rate_limited,
     route_id,
+    shared_slot,
     tag_web_request,
     too_many_requests,
 )
@@ -143,6 +145,45 @@ class TestAlreadyRateLimited:
     async def test_redis_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
         serve_redis(monkeypatch, FakeRedis(error=Exception("Redis error")))
         assert await already_rate_limited(request_from("192.168.1.1")) is False
+
+
+@pytest.mark.asyncio
+class TestSharedSlot:
+    async def test_no_redis_url(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(settings, "REDIS_URL", None)
+        async with shared_slot("job", slots=1, ttl_s=9) as claimed:
+            assert claimed is True
+
+    async def test_claims_until_every_slot_is_busy(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        redis = FakeRedis()
+        serve_redis(monkeypatch, redis)
+        async with (
+            shared_slot("job", slots=2, ttl_s=9) as first,
+            shared_slot("job", slots=2, ttl_s=9) as second,
+            shared_slot("job", slots=2, ttl_s=9) as third,
+        ):
+            assert (first, second, third) == (True, True, False)
+            assert redis.expiry == {"slot:job:0": 9, "slot:job:1": 9}
+
+    async def test_frees_only_its_own_claim(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        redis = FakeRedis()
+        serve_redis(monkeypatch, redis)
+        with pytest.raises(RuntimeError, match="job failed"):
+            async with shared_slot("job", slots=1, ttl_s=9):
+                raise RuntimeError("job failed")
+        assert redis.evals == [(FREE_SLOT_SCRIPT, 1, "slot:job:0", redis.data["slot:job:0"])]
+
+    async def test_redis_error_claiming(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        serve_redis(monkeypatch, FakeRedis(error=Exception("Redis error")))
+        async with shared_slot("job", slots=1, ttl_s=9) as claimed:
+            assert claimed is True
+
+    async def test_redis_error_freeing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        redis = FakeRedis()
+        serve_redis(monkeypatch, redis)
+        async with shared_slot("job", slots=1, ttl_s=9) as claimed:
+            assert claimed is True
+            redis.error = Exception("Redis error")
 
 
 class TestParseId:

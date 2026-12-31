@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -9,12 +10,12 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import select
 from sqlalchemy.sql.expression import and_, extract, func, text
 
-from spellbot.database import DatabaseSession
+from spellbot.database import DatabaseSession, stream_rows
 from spellbot.enums import GameBracket, GameFormat, GameService
 from spellbot.models import Channel, Game, Guild, Play, User
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Sequence
+    from collections.abc import AsyncGenerator, Sequence
 
     from sqlalchemy.sql import ColumnElement
 
@@ -563,23 +564,20 @@ async def channel_export_target_exists(guild_xid: int, channel_xid: int) -> bool
     ).scalar_one_or_none() is not None
 
 
-async def stream_user_records(user_xid: int) -> AsyncIterator[dict[str, Any]]:
+async def stream_user_records(user_xid: int) -> AsyncGenerator[dict[str, Any]]:
     """Stream all game records for a user across all guilds without pagination."""
     if not await user_exists(user_xid):
         return
 
-    result = await DatabaseSession.execute(
-        text(USER_RECORDS_EXPORT_SQL),
-        {"user_xid": user_xid},
-    )
-    for row in result:
-        yield user_record_row(row)
+    async with aclosing(stream_rows(USER_RECORDS_EXPORT_SQL, {"user_xid": user_xid})) as rows:
+        async for row in rows:
+            yield user_record_row(row)
 
 
 async def stream_channel_records(
     guild_xid: int,
     channel_xid: int,
-) -> AsyncIterator[dict[str, Any]]:
+) -> AsyncGenerator[dict[str, Any]]:
     """Stream all game records for a channel without pagination, one row per player."""
     guild_name = (
         await DatabaseSession.execute(select(Guild.name).where(Guild.xid == guild_xid))
@@ -594,20 +592,18 @@ async def stream_channel_records(
     if channel_name is None:
         return
 
-    result = await DatabaseSession.execute(
-        text(CHANNEL_RECORDS_EXPORT_SQL),
-        {"guild_xid": guild_xid, "channel_xid": channel_xid},
-    )
-    for row in result:
-        combined = record_row(
-            row,
-            guild_xid=guild_xid,
-            channel_xid=channel_xid,
-            guild_name=guild_name,
-            channel_name=channel_name,
-        )
-        for player_row in decomposed([combined]):
-            yield player_row
+    params = {"guild_xid": guild_xid, "channel_xid": channel_xid}
+    async with aclosing(stream_rows(CHANNEL_RECORDS_EXPORT_SQL, params)) as rows:
+        async for row in rows:
+            combined = record_row(
+                row,
+                guild_xid=guild_xid,
+                channel_xid=channel_xid,
+                guild_name=guild_name,
+                channel_name=channel_name,
+            )
+            for player_row in decomposed([combined]):
+                yield player_row
 
 
 async def top_records(

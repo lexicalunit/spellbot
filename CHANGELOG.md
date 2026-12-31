@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+
+- CSV export links opened from outside the site now go to the record page, to deter scrapers.
+
+### Fixed
+
+- Exporting a very large channel or user history as CSV no longer freezes the web server.
+- Channel CSV exports are limited across all web workers, so retries can't tie up every one.
+
 ## [v25.1.1](https://github.com/lexicalunit/spellbot/releases/tag/v25.1.1) - 2026-12-22
 
 ### Fixed

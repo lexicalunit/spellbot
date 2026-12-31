@@ -275,12 +275,13 @@ def client(
     # Disable the test server's access logger: on Python 3.14 aiohttp's access-log
     # time formatter raises (`tm_gmtoff` is None), spamming errors during tests.
     # Browse as a real browser: aiohttp's default `User-Agent` is detected as a
-    # crawler, which endpoints like the CSV exports reject.
+    # crawler, which endpoints like the CSV exports reject. Exports also have to be
+    # requested from our own pages, which browsers report in `Sec-Fetch-Site`.
     return event_loop.run_until_complete(
         aiohttp_client(
             app,
             server_kwargs={"access_log": None},
-            headers={"User-Agent": BROWSER_USER_AGENT},
+            headers={"User-Agent": BROWSER_USER_AGENT, "Sec-Fetch-Site": "same-origin"},
         ),
     )
 

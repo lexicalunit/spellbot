@@ -46,8 +46,17 @@ class FakeRedis:
         self.check()
         return self.data.get(name)
 
-    async def set(self, name: str, value: str, ex: int | None = None) -> bool:
+    async def set(
+        self,
+        name: str,
+        value: str,
+        ex: int | None = None,
+        *,
+        nx: bool = False,
+    ) -> bool | None:
         self.check()
+        if nx and name in self.data:
+            return None
         self.data[name] = value
         self.expiry[name] = ex
         return True

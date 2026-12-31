@@ -2,12 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import aclosing
 from typing import TYPE_CHECKING
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from spellbot.database import DatabaseSession, ProcessGlobal, end_session, to_async_url
+from spellbot import database
+from spellbot.database import (
+    DatabaseSession,
+    ProcessGlobal,
+    end_session,
+    stream_rows,
+    to_async_url,
+)
 
 if TYPE_CHECKING:
     from decoy import Decoy
@@ -29,6 +39,56 @@ async def test_end_session_closes_when_commit_fails(decoy: Decoy) -> None:
         await end_session(token)
 
     decoy.verify(await session.close(), times=1)
+
+
+NUMBERS_SQL = "SELECT n FROM generate_series(1, :last) AS n ORDER BY n;"
+
+
+async def open_cursors() -> int | None:
+    return (await DatabaseSession.execute(text("SELECT COUNT(*) FROM pg_cursors"))).scalar()
+
+
+@pytest.mark.asyncio
+@pytest.mark.use_db
+class TestStreamRows:
+    # Batches of two: no rows, part of a batch, exactly full batches, and a leftover row.
+    @pytest.mark.parametrize("last", [0, 1, 4, 5])
+    async def test_yields_every_row_in_order(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        last: int,
+    ) -> None:
+        monkeypatch.setattr(database, "STREAM_BATCH_SIZE", 2)
+        rows = [row[0] async for row in stream_rows(NUMBERS_SQL, {"last": last})]
+        assert rows == list(range(1, last + 1))
+        assert await open_cursors() == 0
+
+    async def test_other_tasks_run_between_batches(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(database, "STREAM_BATCH_SIZE", 1)
+        ticks = 0
+
+        async def tick() -> None:
+            nonlocal ticks
+            while True:
+                ticks += 1
+                await asyncio.sleep(0)
+
+        ticker = asyncio.create_task(tick())
+        seen = [ticks async for _ in stream_rows(NUMBERS_SQL, {"last": 5})]
+        ticker.cancel()
+        assert len(set(seen)) == 5
+
+    async def test_stopping_early_closes_the_cursor(self) -> None:
+        async with aclosing(stream_rows(NUMBERS_SQL, {"last": 5})) as rows:
+            assert (await anext(rows))[0] == 1
+        assert await open_cursors() == 0
+
+    async def test_resets_the_planner_setting(self) -> None:
+        show = text("SHOW cursor_tuple_fraction")
+        before = (await DatabaseSession.execute(show)).scalar()
+        async with aclosing(stream_rows(NUMBERS_SQL, {"last": 5})) as rows:
+            await anext(rows)
+            assert (await DatabaseSession.execute(show)).scalar() == before
 
 
 class TestProcessGlobal:

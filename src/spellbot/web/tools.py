@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, cast
+from uuid import uuid4
 
 from aiohttp import web
 from crawlerdetect import CrawlerDetect
@@ -18,7 +20,7 @@ from spellbot.redis_client import get_redis
 from spellbot.settings import settings
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable
 
     from sqlalchemy.orm import QueryableAttribute
 
@@ -193,6 +195,58 @@ async def at_rate_limit(key: str, *, limit: int = RATE_LIMIT) -> bool:
         logger.warning("redis error in rate limiter", exc_info=True)
         return False
     return count is not None and int(count) >= limit
+
+
+# Frees a slot only if we still hold it: once it expires, someone else may have claimed it.
+FREE_SLOT_SCRIPT = """
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0
+"""
+
+
+async def claim_slot(name: str, token: str, *, slots: int, ttl_s: int) -> str | None:
+    """Claim one of the slots for `token` and return its key, or None if all are busy."""
+    redis = await get_redis()
+    for slot in range(slots):
+        key = f"slot:{name}:{slot}"
+        if await redis.set(key, token, nx=True, ex=ttl_s):
+            return key
+    return None
+
+
+@asynccontextmanager
+async def shared_slot(name: str, *, slots: int, ttl_s: int) -> AsyncGenerator[bool]:
+    """
+    Hold one of `slots` slots shared by every web process, yielding whether one was free.
+
+    A slot frees itself after `ttl_s`, in case the process holding it is killed. Without
+    Redis there's always a slot, like `over_rate_limit`.
+    """
+    if not settings.REDIS_URL:
+        yield True
+        return
+
+    token = uuid4().hex
+    try:
+        key = await claim_slot(name, token, slots=slots, ttl_s=ttl_s)
+    except Exception:
+        logger.warning("redis error claiming a slot", exc_info=True)
+        yield True
+        return
+    if key is None:
+        yield False
+        return
+
+    try:
+        yield True
+    finally:
+        try:
+            redis = await get_redis()
+            await cast("Awaitable[int]", redis.eval(FREE_SLOT_SCRIPT, 1, key, token))
+        except Exception:
+            logger.warning("redis error freeing a slot", exc_info=True)
 
 
 type Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]

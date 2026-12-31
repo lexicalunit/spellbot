@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from contextvars import ContextVar, Token
@@ -22,8 +23,9 @@ from .models import create_all, reverse_all
 from .settings import settings
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Sequence
+    from collections.abc import AsyncGenerator, Mapping, Sequence
 
+    from sqlalchemy import Row
     from sqlalchemy.orm import QueryableAttribute
     from sqlalchemy.sql.elements import ColumnElement
 
@@ -240,6 +242,44 @@ async def statement_timeout(timeout_ms: int) -> AsyncGenerator[None]:
         yield
     finally:
         await DatabaseSession.execute(text("RESET statement_timeout"))
+
+
+# How many rows `stream_rows` reads at a time.
+STREAM_BATCH_SIZE = 1000
+
+
+async def stream_rows(sql: str, params: Mapping[str, Any]) -> AsyncGenerator[Row[Any]]:
+    """
+    Run a query and yield its rows, reading them from Postgres in batches.
+
+    A plain `execute` loads the whole result before returning, and going through a big one
+    then blocks the event loop. Here other tasks get to run between batches. Close the
+    generator (see `contextlib.aclosing`) if you might stop before the last row, and stream
+    only one query at a time per session.
+
+    The cursor is `WITH HOLD` because the engine runs in autocommit mode, and any other
+    cursor would be gone as soon as the statement declaring it finished.
+    """
+    # Postgres plans a cursor to return its first rows quickly, which can make reading all
+    # of them slower. This has it plan for the whole result, as for a plain query.
+    await DatabaseSession.execute(text("SET cursor_tuple_fraction = 1"))
+    try:
+        await DatabaseSession.execute(
+            text(f"DECLARE stream_rows NO SCROLL CURSOR WITH HOLD FOR {sql}"),
+            params,
+        )
+    finally:
+        await DatabaseSession.execute(text("RESET cursor_tuple_fraction"))
+
+    fetch = text(f"FETCH FORWARD {int(STREAM_BATCH_SIZE)} FROM stream_rows")
+    try:
+        while rows := (await DatabaseSession.execute(fetch)).all():
+            for row in rows:
+                yield row
+            # Waiting on the next batch usually lets other tasks run; this makes sure of it.
+            await asyncio.sleep(0)
+    finally:
+        await DatabaseSession.execute(text("CLOSE stream_rows"))
 
 
 async def rollback_transaction() -> None:  # pragma: no cover

@@ -6,11 +6,11 @@ import asyncio
 import csv
 import io
 import logging
-from contextlib import suppress
+from contextlib import aclosing, suppress
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum, auto
 from typing import Any, NamedTuple
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import aiohttp_jinja2
@@ -48,6 +48,7 @@ from spellbot.web.tools import (
     rate_limited,
     redirect,
     route_id,
+    shared_slot,
     too_many_requests,
     web_endpoint,
 )
@@ -66,6 +67,16 @@ EXPORT_RATE_LIMIT = 10
 # Requests beyond that get a 503 right away instead of queueing.
 export_slots = asyncio.Semaphore(2)
 EXPORT_BUSY_RETRY_AFTER_S = 5
+
+# A busy channel's export can take many seconds of CPU, which all the web processes share, so
+# channel exports are also limited across all of them. A slot frees itself after the TTL in
+# case its process is killed; the load balancer gives up on a silent response before then.
+CHANNEL_EXPORT_SLOTS = 2
+CHANNEL_EXPORT_SLOT_TTL_S = 120
+
+# Exports are sent in chunks of this many CSV lines. Chunks this big are also compressed off
+# the event loop, which aiohttp doesn't do for a line at a time.
+EXPORT_CHUNK_LINES = 1000
 
 # Real UTC offsets run from -14 to +12 hours; a `timezone_offset` cookie past a day is junk.
 MAX_TZ_OFFSET_M = 24 * 60
@@ -1041,7 +1052,7 @@ async def channel_export_includes_links(request: web.Request, guild_xid: int) ->
 
 
 async def fetch_export(request: web.Request, kind: RecordKind) -> tuple[str, list[bytes]] | None:
-    """Fetch the export's filename and encoded CSV lines, or None if there's no such export."""
+    """Fetch the export's filename and encoded CSV chunks, or None if there's no such export."""
     try:
         if kind is RecordKind.CHANNEL:
             guild_xid = route_id(request, "guild")
@@ -1069,34 +1080,81 @@ async def fetch_export(request: web.Request, kind: RecordKind) -> tuple[str, lis
         include_link = await viewer_owns_profile(request, target_xid)
         filename_part = f"user-{target_xid}"
 
-    lines = [
-        csv_line(header),
-        *[csv_line(format_row(record, include_link=include_link)) async for record in stream],
-    ]
+    chunks = [csv_line(header)]
+    lines: list[bytes] = []
+    async with aclosing(stream) as records:
+        async for record in records:
+            lines.append(csv_line(format_row(record, include_link=include_link)))
+            if len(lines) == EXPORT_CHUNK_LINES:
+                chunks.append(b"".join(lines))
+                lines.clear()
+    if lines:
+        chunks.append(b"".join(lines))
     today = datetime.now(tz=UTC).strftime("%Y%m%d")
-    return f"spellbot-{filename_part}-{today}.csv", lines
+    return f"spellbot-{filename_part}-{today}.csv", chunks
+
+
+def export_page_path(request: web.Request) -> str:
+    """Return the path of the record page that links to the requested export."""
+    return request.rel_url.raw_path.removesuffix("/export.csv")
+
+
+def came_from_our_site(request: web.Request) -> bool:
+    """
+    Whether an export was requested by following the link on its record page.
+
+    Browsers say so in `Sec-Fetch-Site`. Ones too old to send it must name the record page as
+    the `Referer`. Both can be faked, so this only stops scrapers that don't bother.
+    """
+    site = request.headers.get("Sec-Fetch-Site")
+    if site is not None:
+        return site == "same-origin"
+    try:
+        referer = urlsplit(request.headers.get("Referer", ""))
+    except ValueError:
+        return False
+    return referer.netloc == request.host and referer.path == export_page_path(request)
+
+
+def exports_busy() -> web.Response:
+    """Build the 503 response for an export turned away because too many are running."""
+    return web.Response(
+        status=503,
+        text="Too many exports in progress, please try again shortly",
+        headers={"Retry-After": str(EXPORT_BUSY_RETRY_AFTER_S)},
+    )
 
 
 async def export_impl(request: web.Request, kind: RecordKind) -> web.StreamResponse:
     if is_crawler(request):
         return web.Response(status=403, text="Forbidden")
+    if not came_from_our_site(request):
+        # Someone with a bookmarked or shared link can still export from the page itself.
+        query = request.rel_url.raw_query_string
+        return redirect(export_page_path(request) + (f"?{query}" if query else ""))
     if await rate_limited(request, f"export:{request.remote}", limit=EXPORT_RATE_LIMIT):
         return too_many_requests()
     if export_slots.locked():
-        return web.Response(
-            status=503,
-            text="Too many exports in progress, please try again shortly",
-            headers={"Retry-After": str(EXPORT_BUSY_RETRY_AFTER_S)},
-        )
+        return exports_busy()
 
     async with export_slots:
-        export = await fetch_export(request, kind)
+        if kind is RecordKind.CHANNEL:
+            async with shared_slot(
+                "channel_export",
+                slots=CHANNEL_EXPORT_SLOTS,
+                ttl_s=CHANNEL_EXPORT_SLOT_TTL_S,
+            ) as claimed:
+                if not claimed:
+                    return exports_busy()
+                export = await fetch_export(request, kind)
+        else:
+            export = await fetch_export(request, kind)
         # The whole export is in memory now, so hand the connection back before sending
         # it; otherwise a client reading slowly would hold it for the entire download.
         await release_connection()
     if export is None:
         return web.Response(status=404)
-    filename, lines = export
+    filename, chunks = export
 
     response = web.StreamResponse(
         status=200,
@@ -1110,8 +1168,8 @@ async def export_impl(request: web.Request, kind: RecordKind) -> web.StreamRespo
 
     try:
         await response.prepare(request)
-        for line in lines:
-            await response.write(line)
+        for chunk in chunks:
+            await response.write(chunk)
         # No `write_eof()` here: aiohttp finishes the response after the handler returns, and
         # quietly handles a client that's gone by then. Finishing it here too would flush the
         # gzip stream twice when the client drops at the end (`zlib.error`).
