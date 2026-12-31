@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [v25.1.3](https://github.com/lexicalunit/spellbot/releases/tag/v25.1.3) - 2026-12-31
+
 ### Fixed
 
 - The CSV export button shows that the export is being prepared until the download starts.
