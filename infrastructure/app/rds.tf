@@ -1,6 +1,6 @@
 module "aurora_cluster" {
   source  = "terraform-aws-modules/rds-aurora/aws"
-  version = "10.4.1"
+  version = "10.4.2"
 
   name                        = "spellbot-aurora"
   engine                      = "aurora-postgresql"
